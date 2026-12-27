@@ -32,10 +32,10 @@ Unknown fields and kinds are kept and sent on unchanged, so an older app can't d
 
 | kind | fields |
 |---|---|
-| `note` | `type` (`text`, `checklist`, `counter`), `title`, `body` (Markdown, text notes only), `tags` (list), `pinned`, `order`, `created`, `trashed` (time in ms, 0 = not in the bin), `readOnly`, `remind` (time in ms of a reminder, 0 = none), `repeat` (`day`, `week`, `year`, `month:<day>` or empty: when the reminder comes back after it is done), `conflictOf` (id of the note this is a second version of) |
+| `note` | `type` (`text`, `checklist`, `counter`), `title`, `body` (Markdown, text notes only), `tags` (list), `pinned`, `order`, `created`, `trashed` (time in ms, 0 = not in the bin), `archived` (not in the list, but found by the search), `readOnly`, `remind` (time in ms of a reminder, 0 = none), `repeat` (`day`, `week`, `year`, `month:<day>` or empty: when the reminder comes back after it is done), `conflictOf` (id of the note this is a second version of) |
 | `item` | `note` (id of its note), `text`, `done`, `count`, `order`, `created` |
 | `image` | `note` (id of its note), `type` (such as `image/webp`), `width`, `height`, `size` (bytes), `order`, `created` |
-| `share` | `key` (key of a shared note, base64url, empty = left), and the person's own `pinned`, `order`, `tags`, `trashed`, `readOnly`, `remind`, `repeat` for it; `was` (id the note had before it was shared) |
+| `share` | `key` (key of a shared note, base64url, empty = left), and the person's own `pinned`, `order`, `tags`, `trashed`, `archived`, `readOnly`, `remind`, `repeat` for it; `was` (id the note had before it was shared) |
 | any | `gone` (`true` = deleted for good; every other field is dropped) |
 
 `order` is a text key compared by character code, ties by `id`. Moving a row changes only that row.
@@ -49,7 +49,7 @@ its own. Its code is like a pairing code, but starts with `TNS1`.
 
 - Each person keeps the key in a `share` record in their own vault, so all their devices get it. The id of that record is
   the first 20 characters of the shared vault's id: whoever joins twice, or on two devices, joins once.
-- `pinned`, `order`, `tags`, `trashed`, `readOnly`, `remind` and `repeat` of the note are not in the shared vault. Each person has them in
+- `pinned`, `order`, `tags`, `trashed`, `archived`, `readOnly`, `remind` and `repeat` of the note are not in the shared vault. Each person has them in
   their `share` record.
 - Sharing moves a note: the note, its rows and images get new ids in the shared vault, the old ones become `gone`.
   A device that has unsent changes in the old note keeps its version as a note of its own once it has the `share` record with
@@ -86,14 +86,14 @@ that has seen it. A clock that is wrong by days or years is fine.
   |---|---|
   | text | `type`, `title`, `body`, `text`, `note`, `order`, `repeat`, `conflictOf`, `key`, `name`, `was` |
   | number | `created`, `trashed`, `remind`, `count`, `width`, `height`, `size` |
-  | `true` or `false` | `pinned`, `readOnly`, `done`, `gone` |
+  | `true` or `false` | `pinned`, `readOnly`, `archived`, `done`, `gone` |
   | list of texts | `tags` |
 
 - When the version on the server can't be read, a device counts its own copy as built on that version. Its next change
   is then stored and replaces it, instead of being rejected again and again.
 - `body` is special, so no text gets lost. When two devices changed it since they last agreed, the device that finds out
   merges line by line. If both changed the same lines, the later version stays and the earlier one becomes a note
-  of its own with `conflictOf`.
+  of its own with `conflictOf`. That note is never `archived`, or nobody would find out about it.
 - `type` can change: a text becomes a checklist, with `body` empty and new rows, or the other way around, with the rows
   `gone`. When `body` was changed elsewhere meanwhile, the list stays empty of text and the note with `conflictOf` gets it.
 

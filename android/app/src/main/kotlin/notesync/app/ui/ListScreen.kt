@@ -471,7 +471,7 @@ private fun PinnedContent(notes: Notes, note: Record) {
 fun AddField(notes: Notes, noteId: String, modifier: Modifier = Modifier, text: String? = null, onText: ((String) -> Unit)? = null) {
     val drafts = LocalDrafts.current
     val value = text ?: drafts[noteId].orEmpty()
-    val change = onText ?: { if (it.isEmpty()) drafts.remove(noteId) else drafts[noteId] = it }
+    val change: (String) -> Unit = onText ?: { if (it.isEmpty()) drafts.remove(noteId) else drafts[noteId] = it }
     val isList = notes.get(noteId)?.text("type") == CHECKLIST
     val rows = notes.rows(noteId)
     val offered = remember(rows, value, isList) {

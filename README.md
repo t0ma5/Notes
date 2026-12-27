@@ -118,7 +118,14 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 - **Keys** (browser): Alt+N opens the notes on any page, Alt+B shows them beside it, and Alt+S saves the marked text, or the
   whole page when nothing is marked. Settings → Keyboard shortcuts changes them. In the list, Alt+Up and Alt+Down move the note
   that has the focus, and in a checklist the row.
-- **Several notes at once:** menu → Select notes, or a click with Ctrl in the browser. Then pin them, add tags or delete them.
+- **Search from the address bar** (browser): type `n`, a space, and words from a note. Up to 5 notes show up below; choose one
+  to open it, or press Enter to see everything that was found. What you typed doesn't get into the address of the page.
+- **Several notes at once:** menu → Select notes, or a click with Ctrl in the browser. Then pin them, add tags, archive or delete them.
+- **Archive:** note menu → Archive, for notes you are done with but want to keep. They leave the list, and the search still
+  finds them. Menu → Archive shows them all, and Unarchive brings one back. They sync like the others, and links and
+  reminders go on. In a shared note it is up to each person.
+- **Done rows come back:** type the beginning of a row that is ticked already, such as `mi` for `Milk`, and press Bring back
+  below the field. Enter still adds what you typed.
 - **Rows to another list:** menu of a checklist or counter → Move rows.
 - **Search:** finds notes that have all the words, in any order and place. Capitals and accents make no difference, so
   `aakkoset` finds `Ääkköset`. The places are marked in the list.
@@ -127,6 +134,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 - **Tags:** write `#work` anywhere in a note, or use the field for tags under it. The filter above the list shows them.
   Tags in quotes and code don't count.
 - **Shortcuts** (Android): long press on the app icon → New note, New checklist or Search.
+- **Button in the quick settings** (Android): a new note from any app, next to Wi-Fi and the flashlight. Settings → Button for a
+  new note adds it on Android 13 or later. Before that, edit the quick settings and drag New note into them.
 - **Pairing code in the password manager** (Android): offered after connecting, and later in Settings → Sync → Save code
   (Android 14 or later). Whoever loses all devices needs this code: nobody can open the notes or backups without it.
 - **Reminders:** note menu → Remind me. A due one stays on top of the list until it is done. They only show while the
@@ -149,7 +158,9 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 - **Updates:** Settings → Check for updates asks GitHub for the newest release, only when it is pressed. Nothing is
   installed by itself.
 - **Weekly backup:** a file in the folder for downloads, under `Notes`. It can be turned off in Settings. It runs
-  when the notes are opened, and needs Android 10 or later on the phone. Older files are not deleted.
+  when the notes are opened, and needs Android 10 or later on the phone. The last 8 are kept
+  and older ones deleted. That is only for files called `notes-weekly-<date>.notesync`: backups you save yourself stay, and
+  so do those from version 0.1.67 and before.
 
 ## Android widget
 
