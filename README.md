@@ -160,7 +160,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 - **Weekly backup:** a file in the folder for downloads, under `Notes`. It can be turned off in Settings. It runs
   when the notes are opened, and needs Android 10 or later on the phone. The last 8 are kept
   and older ones deleted, as far as the app or the browser still knows that it saved them: not after installing again, or
-  after clearing the list of downloads. That is only for files called `notes-weekly-<date>.notesync`: backups you save yourself stay, and
+  after clearing the list of downloads. That is only for files called `notes-weekly-<date>` (in the browser with four
+  more letters, which tell browsers apart): backups you save yourself stay, and
   so do those from version 0.1.67 and before.
 
 ## Android widget

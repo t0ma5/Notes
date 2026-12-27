@@ -1,6 +1,6 @@
 // Reminders, older versions of a note, and the weekly backup
 import { makeMarkdownFiles, makeZip } from './export.js'
-import { getField, hasWords, searchWords } from '../shared/records.js'
+import { getField, hasWords, newId, searchWords } from '../shared/records.js'
 import { makeBackup } from './backup.js'
 import { h, labelled, showBox, showMessage } from './dom.js'
 import { getMeta, setMeta } from './storage.js'
@@ -166,8 +166,8 @@ export async function showVersions(engine, id, onRestored) {
 // Backup, once a week, into the folder for downloads
 
 // what: only the weekly ones have it. By that they are told from those that were saved by hand, which are never deleted.
-const fileName = (what = '') => `notes-${what}${new Date().toLocaleDateString('sv')}.notesync`
-const WEEKLY = /[\\/]Notes[\\/]notes-weekly-\d{4}-\d\d-\d\d(?: \(\d+\))?\.notesync$/
+const fileName = (what = '', end = '') => `notes-${what}${new Date().toLocaleDateString('sv')}${end}.notesync`
+const WEEKLY = /[\\/]Notes[\\/]notes-weekly-\d{4}-\d\d-\d\d-[0-9a-z]{4}\.notesync$/
 
 export async function saveMarkdown(engine) {
   const url = URL.createObjectURL(makeZip(await makeMarkdownFiles(engine)))
@@ -209,8 +209,14 @@ export async function backupIfDue(engine) {
     })
   })
   const url = await backupUrl(engine)
-  // Never over a file that is there: it may be from another profile of the browser
-  const started = downloads.download({ url, filename: `Notes/${fileName('weekly-')}`, conflictAction: 'uniquify', saveAs: false })
+  // Other browsers and profiles may use the same folder. With a name of their own none of them writes over or deletes a
+  // file of another. Two from one day are one file: windows that are open together, or one that was closed too early.
+  const tag = await navigator.locks.request('backupTag', async () => {
+    const known = await getMeta('backupTag') ?? newId().slice(0, 4)
+    await setMeta('backupTag', known)
+    return known
+  })
+  const started = downloads.download({ url, filename: `Notes/${fileName('weekly-', `-${tag}`)}`, conflictAction: 'overwrite', saveAs: false })
   try {
     const saved = await started
     if (await done) {
@@ -226,8 +232,10 @@ export async function backupIfDue(engine) {
 // just now, which stays even when the clock says that others are newer.
 async function deleteOldBackups(downloads, saved) {
   const found = await downloads.search({ filenameRegex: 'notes-weekly-', state: 'complete', orderBy: ['-startTime'], limit: 0 })
-  const others = found.filter(({ id, byExtensionId, exists, filename }) => id !== saved && byExtensionId === chrome.runtime.id && exists && WEEKLY.test(filename))
-  for (const { id } of others.slice(KEPT_BACKUPS - 1)) {
+  const mine = found.filter(({ byExtensionId, exists, filename }) => byExtensionId === chrome.runtime.id && exists && WEEKLY.test(filename))
+    .sort((a, b) => Number(b.id === saved) - Number(a.id === saved))
+  const kept = new Set([...new Set(mine.map(({ filename }) => filename))].slice(0, KEPT_BACKUPS))
+  for (const { id } of mine.filter(({ filename }) => !kept.has(filename))) {
     try {
       await downloads.removeFile(id)
       await downloads.erase({ id })

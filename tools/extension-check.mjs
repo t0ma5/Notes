@@ -559,7 +559,7 @@ try {
   await Promise.all([again.close(), third.close()])
   // The last 8 are kept, and what was saved by hand is never touched
   const saver = await a.open()
-  const names9 = Array.from({ length: 9 }, (_, i) => `notes-weekly-2026-01-0${i + 1}.notesync`)
+  const names9 = Array.from({ length: 9 }, (_, i) => `notes-weekly-2026-01-0${i + 1}-test.notesync`)
   await saver.run(`for (const name of ${JSON.stringify([...names9, 'notes-2026-01-01.notesync'])}) {
       const id = await chrome.downloads.download({ url: 'data:application/octet-stream,x', filename: 'Notes/' + name })
       await until(async () => (await chrome.downloads.search({ id }))[0].state === 'complete')
@@ -572,7 +572,7 @@ try {
     await wait(200)
   }
   const files = a.savedFiles().map(file => file.replace(/^.*[\\/]/, '')).sort()
-  assert.deepEqual([files.length, files.slice(0, 2), files.at(-1) > 'notes-weekly-2026-02'], [9, ['notes-2026-01-01.notesync', 'notes-weekly-2026-01-03.notesync'], true])
+  assert.deepEqual([files.length, files.slice(0, 2), files.at(-1) > 'notes-weekly-2026-02'], [9, ['notes-2026-01-01.notesync', 'notes-weekly-2026-01-03-test.notesync'], true])
   await Promise.all([saver.close(), last.close()])
   console.log('the weekly backup is saved once, and the last 8 are kept')
   assert.deepEqual([...a.problems, ...b.problems], [])
