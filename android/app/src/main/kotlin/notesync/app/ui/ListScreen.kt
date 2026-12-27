@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -480,8 +481,9 @@ fun AddField(notes: Notes, noteId: String, modifier: Modifier = Modifier, text: 
     }
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(offered) {
-        // Or the keyboard would cover it
+        // Or the keyboard would cover it. It has its place after the next frame.
         if (offered.isNotEmpty()) {
+            withFrameNanos {}
             requester.bringIntoView()
         }
     }

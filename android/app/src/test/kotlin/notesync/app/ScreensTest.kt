@@ -1,12 +1,14 @@
 package notesync.app
 
 import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
 import android.os.SystemClock
+import android.service.quicksettings.TileService
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
@@ -40,6 +42,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.reflect.Proxy
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -77,6 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 // Runs the real app without a phone, and saves pictures of it in build/screenshots
 @RunWith(RobolectricTestRunner::class)
@@ -564,7 +568,7 @@ class ScreensTest {
         rule.onNodeWithText("Work").assertDoesNotExist()
         // Searching finds them
         rule.onNodeWithContentDescription("Search").performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("umbrella")
+        rule.onNode(hasSetTextAction() and hasContentDescription("Search")).performTextInput("umbrella")
         rule.onNodeWithText("Archived").assertIsDisplayed()
         rule.onNodeWithContentDescription("Close search").performClick()
         // A reminder shows up all the same
@@ -626,6 +630,13 @@ class ScreensTest {
     fun `the button in the quick settings`() {
         fill()
         val tile = Robolectric.buildService(NewNoteTile::class.java).create().get()
+        // In place of the quick settings themselves, which start what they are given
+        val type = Class.forName("android.service.quicksettings.IQSService")
+        val panel = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, values ->
+            values?.filterIsInstance<PendingIntent>()?.forEach { it.send() }
+            if (method.returnType == Boolean::class.javaPrimitiveType) false else null
+        }
+        ReflectionHelpers.setField(TileService::class.java, tile, "mService", panel)
         tile.onClick()
         val tap = shadowOf(app).nextStartedActivity
         assertEquals(TapActivity::class.java.name, tap.component!!.className)

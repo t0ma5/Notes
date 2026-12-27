@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -26,11 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -150,8 +154,14 @@ private fun Updates(messages: Messages, newest: suspend () -> String?) {
         }
     }
     if (state.isNotEmpty()) {
+        val requester = remember { BringIntoViewRequester() }
+        LaunchedEffect(state) {
+            // The answer may be below the edge of the screen. It has its place after the next frame.
+            withFrameNanos {}
+            requester.bringIntoView()
+        }
         Text(
-            state, Modifier.padding(horizontal = SidePadding).padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            state, Modifier.bringIntoViewRequester(requester).padding(horizontal = SidePadding).padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
             MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
         )
     }
