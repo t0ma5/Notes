@@ -33,7 +33,7 @@ private val LINE_BREAK = Regex("""\s*\n\s*""")
 // The tag of what was saved from the web, in the extension too
 private const val SAVED = "saved"
 private val ADDRESS = Regex("""https?://\S""", RegexOption.IGNORE_CASE)
-private val OWN_FIELDS = setOf("pinned", "order", "tags", "trashed", "readOnly", "remind", "repeat")
+private val OWN_FIELDS = setOf("pinned", "order", "tags", "trashed", "archived", "readOnly", "remind", "repeat")
 
 // The same key gives the same id on every device, so joining twice is joining once
 private fun shareIdOf(key: ByteArray) = Keys(key).vault.take(20)
@@ -130,8 +130,14 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
     fun imageKeys(id: String): Keys? = entries[entries[id]?.space]?.let { Keys(Base64.getUrlDecoder().decode(it.record.text("key"))) }
     fun spaceOf(id: String): String? = entries[id]?.space
 
-    fun list(): List<Record> = records("note").filter { it.number("trashed") == 0L }
+    fun list(): List<Record> = records("note").filter { it.number("trashed") == 0L && !it.flag("archived") }
         .sortedWith(compareByDescending<Record> { it.flag("pinned") }.then(byOrder))
+
+    // Not in the list, but found by the search, and links and reminders go on
+    fun archive(): List<Record> = records("note").filter { it.number("trashed") == 0L && it.flag("archived") }.sortedWith(byOrder)
+
+    // Everything outside of the bin
+    fun all(): List<Record> = list() + archive()
 
     fun bin(): List<Record> = records("note").filter { it.number("trashed") != 0L }.sortedByDescending { it.number("trashed") }
 
@@ -588,11 +594,11 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
         val id = shareIdOf(key)
         val known = entries[id]
         if (isActive(known)) {
-            update(id, "trashed" to 0)
+            update(id, "trashed" to 0, "archived" to false)
             return id
         }
         val first = records("note").map { it.text("order") }.filter { it.isNotEmpty() }.minOrNull()
-        val values = mapOf("key" to keyText(key), "pinned" to false, "tags" to emptyList<String>(), "trashed" to 0, "readOnly" to false, "order" to orderBetween("", first))
+        val values = mapOf("key" to keyText(key), "pinned" to false, "tags" to emptyList<String>(), "trashed" to 0, "archived" to false, "readOnly" to false, "order" to orderBetween("", first))
         put(listOf((known ?: Entry(Record(id, "share"))).let { it.copy(record = it.record.with(values, clock), dirty = true) }))
         return id
     }
@@ -675,12 +681,16 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
         if (isUnsent) Unsent(entry.record, content) else null
     }
 
+    // What a note has that keeps the version that lost. Never in the archive, where nobody would find out about it.
+    private fun secondVersion(loser: Record, of: String): Map<String, Any?> =
+        loser.f.mapValues { it.value.value } + (if (loser.flag("archived")) mapOf("archived" to false) else emptyMap()) + ("conflictOf" to of)
+
     // Keeps it as a note of its own once it is clear that the note was shared. One that was deleted stays deleted.
     private fun keepUnsent(changed: MutableMap<String, Entry>) {
         val shared = (entries + changed).values.filter(::isActive).mapTo(mutableSetOf()) { it.record.text("was") }
         val (now, later) = waitingUnsent.partition { it.note.id in shared }
         for (unsent in now) {
-            val second = Record(newId(), "note").with(unsent.note.f.mapValues { it.value.value } + ("conflictOf" to unsent.note.id), clock)
+            val second = Record(newId(), "note").with(secondVersion(unsent.note, unsent.note.id), clock)
             changed[second.id] = Entry(second)
             for (record in unsent.content) {
                 val entry = changed[record.id] ?: entries.getValue(record.id)
@@ -751,7 +761,7 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
                 merged = merged.with(mapOf("body" to text), clock)
             } else {
                 val loser = if (merged.f["body"] == mine) remote else entry.record
-                var values: Map<String, Any?> = loser.f.mapValues { it.value.value } + ("conflictOf" to remote.id)
+                var values = secondVersion(loser, remote.id)
                 val kept = merged.text("body")
                 // A list has no text to show, so when one side made a list of the note, the text of the other goes into the second one
                 if (merged.text("type") in listOf(CHECKLIST, COUNTER) && kept.isNotEmpty()) {
@@ -776,7 +786,7 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
     fun deleteDoubles(noteIds: Set<String>) {
         fun looks(note: Record) = (listOf("type", "title", "body").map(note::text) + imagesOf(note.id).map { it.id }) to
             rows(note.id).map { row -> listOf("text", "done", "count").map { row.f[it]?.value } }
-        val (mine, others) = list().filter { !isShared(it.id) }.partition { it.id in noteIds }
+        val (mine, others) = all().filter { !isShared(it.id) }.partition { it.id in noteIds }
         val known = others.mapTo(mutableSetOf(), ::looks)
         delete(mine.filter { looks(it) in known }.map { it.id })
     }

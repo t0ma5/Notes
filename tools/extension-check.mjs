@@ -429,11 +429,12 @@ try {
   // Several notes, rows to another list, a note moved with the keys, and About
   const several = await a.open()
   const names = "[...document.querySelectorAll('.note h2 button')].map(b => b.textContent)"
-  const chooseMenu = (menu, item) => `button('${menu}').click(); await wait(150); button('${item}', $('.menu')).click(); await wait(150);`
+  // Like a real click, which moves the focus
+  const chooseMenu = (menu, item) => `button('${menu}').focus(); button('${menu}').click(); await wait(150); button('${item}', $('.menu')).click(); await wait(150);`
   await several.run("await until(() => titles().includes('Two')); " + chooseMenu('Menu', 'Select notes') + "button('Two').click(); await wait(100); button('Reading').click(); await wait(100)")
   await several.picture('select')
   assert.equal(await several.run("return $('#selected').textContent"), '2 selected')
-  await several.run("button('Tag').click(); await wait(100); type($('#question input'), 'both, #Read'); button('Add', $('#question')).click(); await until(() => $('#selection').hidden)")
+  await several.run("button('More').click(); await wait(100); button('Add tags', $('.menu')).click(); await wait(100); type($('#question input'), 'both, #Read'); button('Add', $('#question')).click(); await until(() => $('#selection').hidden)")
   assert.deepEqual(await several.run("return [...document.querySelectorAll('.chip')].map(chip => chip.textContent)"), ['All', 'both', 'read', 'saved'])
   // With a filter only what is shown counts
   await several.run("button('both').click(); await wait(100); " + chooseMenu('Menu', 'Select notes') + "button('All', $('#selection')).click(); await wait(100); button('Delete').click(); await until(() => $('#selection').hidden && !titles().includes('Two'))")
@@ -486,6 +487,55 @@ try {
   assert.equal(await several.run("return $('#question').contains($('#snackbar'))"), false)
   assert.deepEqual(await several.run("const seen = [$('#question h2').textContent, $('#question .primary').matches('.danger')]; $('#question .primary').click(); await wait(300); return [...seen, $('#snackbar').matches(':popover-open'), document.activeElement !== document.body]"), ['Delete 1 note for good?', true, false, true])
   await several.close()
+
+  // The archive: away from the list, found by the search, and back
+  const kept = await a.open()
+  const shownTitles = "[...document.querySelectorAll('.note h2 button')].map(b => b.textContent)"
+  await kept.run(`const files = new DataTransfer(); files.items.add(new File(['- [ ] one\\n- [x] two'], 'Two.md'))
+    $('#file').files = files.files; $('#file').dispatchEvent(new Event('change')); await until(() => titles().includes('Two'))`)
+  await kept.run("await until(() => titles().includes('Reading')); button('Reading').click(); await wait(100); " + chooseMenu('More', 'Archive') + "await until(() => $('#snackbar').textContent.startsWith('Archived') && !titles().includes('Reading'))")
+  assert.deepEqual(await kept.run("button('Undo').click(); await until(() => titles().includes('Reading')); await wait(100); return document.activeElement.textContent"), 'Reading')
+  await kept.run(chooseMenu('Menu', 'Select notes') + "button('Reading').click(); button('Two').click(); await wait(100); " + chooseMenu('More', 'Archive') + "await until(() => $('#snackbar').textContent.startsWith('2 notes archived') && !titles().includes('Two'))")
+  assert.deepEqual(await kept.run("type($('#search'), 'reading'); await wait(200); return [titles(), $('.note-info').textContent]"), [['Reading'], 'Archived'])
+  await kept.run("type($('#search'), ''); " + chooseMenu('Menu', 'Archive'))
+  assert.deepEqual(await kept.run("return [$('#heading').textContent, titles(), $('#chips').childElementCount]"), ['Archive', ['Reading', 'Two'], 0])
+  await kept.picture('archive')
+  assert.deepEqual(await kept.run("const first = $('.note h2 button'); const name = first.textContent; first.focus(); first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); await wait(300); return " + shownTitles + ".indexOf(name)"), 1)
+  await kept.run("button('Two').click(); await wait(100)")
+  assert.equal(await kept.run("return $('.notice').textContent.startsWith('In the archive')"), true)
+  await kept.run(chooseMenu('More', 'Unarchive') + "await until(() => $('#snackbar').textContent.startsWith('Back in the list')); button('Back').click(); await wait(100)")
+  await kept.run(chooseMenu('Menu', 'Select notes') + "button('All', $('#selection')).click(); await wait(100)")
+  await kept.picture('select-archive')
+  await kept.run(chooseMenu('More', 'Unarchive') + "await until(() => $('.empty')?.textContent === 'The archive is empty')")
+  await kept.run(chooseMenu('Menu', 'Back to notes') + "await until(() => titles().includes('Reading') && titles().includes('Two'))")
+
+  // What is done comes back when its beginning is typed, in the note and in the list
+  await kept.run("button('Two').click(); await wait(100); button('Pin', $('#editor')).click(); type($('#editor .add'), 'TW'); await wait(100)")
+  await kept.picture('bring-back')
+  assert.deepEqual(await kept.run(`const offered = $('#editor .offered').textContent; $('#editor .offered button').click(); await wait(300)
+    return [offered, $('#editor .add').value, document.activeElement.className, [...document.querySelectorAll('#editor .row')].map(row => $('input', row).checked), $('#editor .offered').hidden]`), ['twoBring back', '', 'add', [false, false], true])
+  assert.deepEqual(await kept.run(`[...document.querySelectorAll('#editor .row')].find(row => $('textarea', row).value === 'one').querySelector('input').click(); await wait(200); button('Back').click(); await wait(200)
+    const note = () => [...document.querySelectorAll('.note')].find(note => $('h2 button', note).textContent === 'Two'); const field = () => $('.add', note()); field().focus(); type(field(), 'on'); await wait(100)
+    const offered = $('.offered', note()).textContent; $('.offered button', note()).click(); await wait(300)
+    const rows = [...note().querySelectorAll('.row')].map(row => row.textContent); button('Two').click(); await wait(100); button('Unpin').click(); await wait(100); button('Back').click(); await wait(100)
+    return [offered, rows, localStorage.getItem('draft-' + note().dataset.id)]`), ['oneBring back', ['one', 'two'], null])
+  await kept.close()
+
+  // From the address bar: the words are not in the address, and a name opens its note
+  const start = value => `const db = await new Promise(resolve => { const request = indexedDB.open('notesync'); request.onsuccess = () => resolve(request.result) })
+    const change = db.transaction('meta', 'readwrite'); change.objectStore('meta').put(${value}, 'start'); await new Promise(resolve => { change.oncomplete = resolve }); db.close()`
+  const maker = await a.open()
+  await maker.run(start("{ search: 'reading' }"))
+  const found = await a.open('?start')
+  assert.deepEqual(await found.run("await until(() => $('#search').value); await wait(200); return [$('#search').value, titles(), location.search]"), ['reading', ['Reading'], ''])
+  await maker.run(start("{ note: $('[data-key^=note-]').dataset.key.slice(5) }"))
+  const opened = await a.open('?start')
+  assert.equal(await opened.run("await until(() => $('#editor').open); return Boolean($('#editor .title').value)"), true)
+  await Promise.all([maker.close(), found.close(), opened.close()])
+  // The real thing, as far as it can be had without the bar itself
+  assert.equal(await a.runInBackground("(async () => { chrome.omnibox.onInputStarted.dispatch(); chrome.omnibox.onInputEntered.dispatch('two', 'newForegroundTab'); await new Promise(resolve => setTimeout(resolve, 1500)); return (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).map(({ documentUrl }) => ({ name: documentUrl, shortcut: '' })) })()").then(list => list.some(([url]) => url.endsWith('app.html'))), true)
+  console.log('the archive, done rows that come back, notes from the address bar')
+
   // Beside the page: the panel shows the same page as a tab
   assert.equal(await a.runInBackground("chrome.sidePanel.getOptions({}).then(({ path }) => [{ name: 'path', shortcut: path }])").then(([[, path]]) => path.endsWith('app.html')), true)
   const small = await a.open('?popup')
@@ -507,7 +557,24 @@ try {
   await wait(1000)
   assert.equal(a.savedFiles().length, 1)
   await Promise.all([again.close(), third.close()])
-  console.log('the weekly backup is saved once')
+  // The last 8 are kept, and what was saved by hand is never touched
+  const saver = await a.open()
+  const names9 = Array.from({ length: 9 }, (_, i) => `notes-weekly-2026-01-0${i + 1}.notesync`)
+  await saver.run(`for (const name of ${JSON.stringify([...names9, 'notes-2026-01-01.notesync'])}) {
+      const id = await chrome.downloads.download({ url: 'data:application/octet-stream,x', filename: 'Notes/' + name })
+      await until(async () => (await chrome.downloads.search({ id }))[0].state === 'complete')
+    }
+    const db = await new Promise(resolve => { const request = indexedDB.open('notesync'); request.onsuccess = () => resolve(request.result) })
+    const change = db.transaction('meta', 'readwrite'); change.objectStore('meta').delete('lastBackup'); await new Promise(resolve => { change.oncomplete = resolve }); db.close()`)
+  assert.equal(a.savedFiles().length, 11)
+  const last = await a.open()
+  for (let i = 0; i < 40 && a.savedFiles().length > 9; i++) {
+    await wait(200)
+  }
+  const files = a.savedFiles().map(file => file.replace(/^.*[\\/]/, '')).sort()
+  assert.deepEqual([files.length, files.slice(0, 2), files.at(-1) > 'notes-weekly-2026-02'], [9, ['notes-2026-01-01.notesync', 'notes-weekly-2026-01-03.notesync'], true])
+  await Promise.all([saver.close(), last.close()])
+  console.log('the weekly backup is saved once, and the last 8 are kept')
   assert.deepEqual([...a.problems, ...b.problems], [])
   failed = false
 } finally {

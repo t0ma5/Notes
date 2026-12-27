@@ -141,6 +141,17 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
     }
     SideEffect { finish.value = finishNow }
     val resources = LocalResources.current
+    val archive = {
+        if (note.flag("archived")) {
+            setArchived(notes, listOf(id), false, messages, resources)
+        } else {
+            close()
+            // One that was still empty is gone now
+            if (notes.get(id)?.number("trashed") == 0L) {
+                setArchived(notes, listOf(id), true, messages, resources)
+            }
+        }
+    }
     val convert = {
         notes.addRows(id, newRow)
         newRow = ""
@@ -194,7 +205,7 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
                 stringResource(if (pinned) R.string.unpin else R.string.pin),
                 { notes.update(id, "pinned" to !pinned) },
             )
-            NoteMenu(notes, id, readOnly, done, messages, { askDeleteDone = true }, share, { showRemind = true }, { showVersions = true }, { pickImages.launch(PickVisualMediaRequest(ImageOnly)) }, { addImages(context.copiedImages()) }, { askLink = true }.takeIf { type == TEXT && !formatted }, convert.takeIf { canConvert }, startMove.takeIf { canMove }, close)
+            NoteMenu(notes, id, readOnly, done, messages, { askDeleteDone = true }, share, { showRemind = true }, { showVersions = true }, { pickImages.launch(PickVisualMediaRequest(ImageOnly)) }, { addImages(context.copiedImages()) }, { askLink = true }.takeIf { type == TEXT && !formatted }, convert.takeIf { canConvert }, startMove.takeIf { canMove }, archive, close)
         }
         LazyColumn(
             Modifier.page().weight(1f),
@@ -221,6 +232,7 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
                 )
             }
             val hints = listOfNotNull(
+                R.string.archived_note.takeIf { note.flag("archived") },
                 R.string.conflict_note.takeIf { note.text("conflictOf").isNotEmpty() },
                 R.string.read_only_note.takeIf { readOnly },
             )
@@ -353,6 +365,7 @@ private fun NoteMenu(
     onConvert: (() -> Unit)?,
     // Null without rows
     onMove: (() -> Unit)?,
+    onArchive: () -> Unit,
     onClose: () -> Unit,
 ) {
     val resources = LocalResources.current
@@ -378,7 +391,8 @@ private fun NoteMenu(
             Choice(R.string.read_only, readOnly, divider = readOnly) { notes.update(id, "readOnly" to !readOnly) },
             Choice(R.string.uncheck_all, divider = true) { notes.update(done.map { it.id }, "done" to false) }.takeIf { done.isNotEmpty() && !readOnly },
             Choice(R.string.delete_done, action = onDeleteDone).takeIf { done.isNotEmpty() && !readOnly },
-            Choice(R.string.delete, divider = true) {
+            Choice(if (notes.get(id)?.flag("archived") == true) R.string.unarchive else R.string.archive, divider = true, action = onArchive),
+            Choice(R.string.delete) {
                 onClose()
                 if (notes.get(id) != null) {
                     notes.update(id, "trashed" to System.currentTimeMillis())

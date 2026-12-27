@@ -17,7 +17,7 @@ const MAX_PUSH_CHARS = 1_500_000
 const MAX_RECORD_CHARS = 1_500_000
 const MAX_ROUNDS = 200
 const MAX_SHARES = 40
-const OWN_FIELDS = ['pinned', 'order', 'tags', 'trashed', 'readOnly', 'remind', 'repeat']
+const OWN_FIELDS = ['pinned', 'order', 'tags', 'trashed', 'archived', 'readOnly', 'remind', 'repeat']
 const LINK = /\[\[([^[\]\n]+)\]\]/g
 
 const BIN_DAYS = 30
@@ -39,9 +39,10 @@ const split = values => [
 const isAnswer = answer => typeof answer?.epoch === 'string' && Number.isSafeInteger(answer.cursor) &&
   Array.isArray(answer.changed) && Array.isArray(answer.accepted)
 
-// The version of a note that lost, as a note of its own. Of a shared note too: only the one who gets it sees it.
+// The version of a note that lost, as a note of its own. Of a shared note too: only the one who gets it sees it. Never in
+// the archive, where nobody would find out about it.
 function secondVersion(noteId, loser, clock) {
-  return withFields({ id: newId(), kind: 'note', f: {} }, { ...valuesOf(loser), conflictOf: noteId }, clock)
+  return withFields({ id: newId(), kind: 'note', f: {} }, { ...valuesOf(loser), ...(getField(loser, 'archived') ? { archived: false } : {}), conflictOf: noteId }, clock)
 }
 
 // Both texts of a note, when they can't be put together: the merged record, and the text that lost as a second note. A
@@ -479,8 +480,8 @@ export class Engine {
     const id = await shareIdOf(key)
     const orders = this.records('note').map(note => getField(note, 'order')).filter(Boolean).sort()
     const values = this.#isActive(this.state.entries[id])
-      ? { trashed: 0 }
-      : { key: toBase64Url(key), pinned: false, tags: [], trashed: 0, readOnly: false, order: orderBetween('', orders[0] ?? null) }
+      ? { trashed: 0, archived: false }
+      : { key: toBase64Url(key), pinned: false, tags: [], trashed: 0, archived: false, readOnly: false, order: orderBetween('', orders[0] ?? null) }
     if (!this.state.entries[id]) {
       this.#add({ id, kind: 'share', f: {} })
     }

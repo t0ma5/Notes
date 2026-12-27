@@ -155,6 +155,11 @@ mark { background: none; color: var(--text); font-weight: 500; }
 .add::placeholder { color: var(--muted); }
 .add:focus { outline: 0; }
 
+.offered { margin: 0 0 6px; padding: 0; list-style: none; }
+.offered button { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 5px 0; color: var(--muted); text-align: start; }
+.offered button:hover, .offered button:focus-visible { color: var(--text); }
+.offered span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
 .dragging { opacity: .4; }
 .drop-before { box-shadow: 0 -1px 0 var(--text); }
 .drop-after { box-shadow: 0 1px 0 var(--text); }

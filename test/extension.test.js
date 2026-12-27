@@ -10,6 +10,7 @@ import { isNewer, versionIn } from '../extension/src/version.js'
 import { importMarkdown, pathFrom, readMarkdown } from '../extension/src/import.js'
 import { parseMarkdown, setTask } from '../extension/src/markdown.js'
 import { clipToNote, saveClip } from '../extension/src/clip.js'
+import { namedNotes, suggestions, toOpen } from '../extension/src/omnibox.js'
 import { mergeCopies } from '../extension/shared/engine.js'
 import { keepVersion, PAUSE, readContents } from '../extension/shared/versions.js'
 import { Clock, compareOrder, getField, mergeRecords, nextTime, tagsIn, withFields } from '../extension/shared/records.js'
@@ -569,4 +570,44 @@ test('Markdown reads odd and long texts quickly', () => {
     parseMarkdown(text)
   }
   assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`)
+})
+
+test('something new from a page brings its note back from the archive', async () => {
+  const pc = makeDevice(await makeServer())
+  const clip = clipToNote({ selection: 'words', page: { title: 'Page', url: 'https://example.com/a' } })
+  const id = await saveClip(pc, clip)
+  assert.equal(pc.get(id).f.archived, undefined)
+  await pc.update(id, { archived: true })
+  assert.equal(await saveClip(pc, clip), id)
+  assert.equal(getField(pc.get(id), 'archived'), false)
+})
+
+test('notes in the address bar', async () => {
+  const pc = makeDevice(await makeServer())
+  const add = async (values, rows = []) => {
+    const { id } = await pc.addNote(values.type ?? 'text', values)
+    await pc.createAll('item', rows.map((text, i) => ({ note: id, text, done: false, order: String(i + 1) })))
+    return id
+  }
+  const old = await add({ title: 'Milk', archived: true })
+  const shopping = await add({ title: 'Shopping', type: 'checklist' }, ['Oat milk & <b>"honey"</b>', 'Bread'])
+  const milk = await add({ title: 'Milk', body: 'the one from the farm' })
+  await add({ title: 'Milk in the bin', trashed: 1 })
+  const strange = await add({ title: 'a\u0000\ud83c \n b<' })
+  const blank = await add({})
+  assert.deepEqual([...namedNotes(pc)].map(([name, { id }]) => [name, id]).filter(([, id]) => id !== strange), [['Untitled', blank], ['Milk', milk], ['Shopping', shopping], ['Milk (2)', old]])
+
+  assert.deepEqual(suggestions(pc, 'mílk'), [
+    { content: 'Milk', description: '<match>Milk</match>' },
+    { content: 'Milk (2)', description: '<match>Milk</match> (2)' },
+    { content: 'Shopping', description: 'Shopping <dim>Oat <match>milk</match> &#38; &#60;b&#62;&#34;honey&#34;&#60;/b&#62;</dim>' }
+  ])
+  assert.deepEqual(suggestions(pc, 'milk farm').map(({ content, description }) => [content, description]), [['Milk', '<match>Milk</match> <dim>the one from the <match>farm</match></dim>']])
+  assert.deepEqual([suggestions(pc, ' '), suggestions(pc, 'nothing')], [[], []])
+  // Nothing that the browser would refuse as XML
+  const [{ content, description }] = suggestions(pc, 'b<')
+  assert.ok(content.isWellFormed() && description.isWellFormed() && !/\p{Cc}/u.test(description) && description.includes('&#60;'), description)
+
+  assert.deepEqual(['Milk', 'Milk (2)', ' Shopping ', 'milk', 'Milk in the bin'].map(text => toOpen(pc, text)),
+    [{ note: milk }, { note: old }, { note: shopping }, { search: 'milk' }, { search: 'Milk in the bin' }])
 })

@@ -22,7 +22,6 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import java.time.LocalDate
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -114,8 +113,9 @@ class NotesApp : Application(), LinkStore {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private suspend fun writeWeekly(backup: Backup, keys: Keys?) {
-        if (withContext(Dispatchers.IO) { saveToDownloads(this@NotesApp, "notes-${LocalDate.now()}.notesync", BACKUP_TYPE) { out -> out.buffered().use { backup.write(it, keys) } } }) {
+        if (withContext(Dispatchers.IO) { saveToDownloads(this@NotesApp, weeklyName(), BACKUP_TYPE) { out -> out.buffered().use { backup.write(it, keys) } } }) {
             settings.edit().putLong("lastBackup", System.currentTimeMillis()).apply()
+            withContext(Dispatchers.IO) { deleteOldWeekly(this@NotesApp) }
         } else {
             // Not again before the next start
             backupFailed = true

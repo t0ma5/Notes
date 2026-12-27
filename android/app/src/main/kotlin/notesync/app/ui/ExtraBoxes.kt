@@ -197,7 +197,7 @@ fun VersionsBox(notes: Notes, id: String, messages: Messages, onClose: () -> Uni
 // onChoose gets the name for the link
 @Composable
 fun LinkBox(notes: Notes, id: String, onClose: () -> Unit, onChoose: (String) -> Unit) {
-    val names = notes.list().filter { it.id != id }.map { linkName(it.text("title")) }.filter { it.isNotEmpty() }.distinct()
+    val names = notes.all().filter { it.id != id }.map { linkName(it.text("title")) }.filter { it.isNotEmpty() }.distinct()
     ActionBox(
         stringResource(R.string.link_note), stringResource(if (names.isEmpty()) R.string.link_none else R.string.link_text), onClose,
         listOf(Action(stringResource(R.string.cancel), onClick = onClose)),

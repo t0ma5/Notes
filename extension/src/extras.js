@@ -9,6 +9,7 @@ import { showTime } from './time.js'
 
 const DAY = 86400_000
 const BACKUP_EVERY = 7 * DAY
+const KEPT_BACKUPS = 8
 
 const button = (text, onclick, extra = '') => h('button', { type: 'button', className: `text-button ${extra}`, onclick }, text)
 
@@ -164,7 +165,9 @@ export async function showVersions(engine, id, onRestored) {
 
 // Backup, once a week, into the folder for downloads
 
-const fileName = () => `notes-${new Date().toLocaleDateString('sv')}.notesync`
+// what: only the weekly ones have it. By that they are told from those that were saved by hand, which are never deleted.
+const fileName = (what = '') => `notes-${what}${new Date().toLocaleDateString('sv')}.notesync`
+const WEEKLY = /[\\/]Notes[\\/]notes-weekly-\d{4}-\d\d-\d\d\.notesync$/
 
 export async function saveMarkdown(engine) {
   const url = URL.createObjectURL(makeZip(await makeMarkdownFiles(engine)))
@@ -206,13 +209,32 @@ export async function backupIfDue(engine) {
     })
   })
   const url = await backupUrl(engine)
-  const started = downloads.download({ url, filename: `Notes/${fileName()}`, conflictAction: 'overwrite', saveAs: false })
+  const started = downloads.download({ url, filename: `Notes/${fileName('weekly-')}`, conflictAction: 'overwrite', saveAs: false })
   try {
     await started
     if (await done) {
       await setMeta('lastBackup', Date.now())
+      await deleteOldBackups(downloads)
     }
   } catch {
     // Not allowed or no space. It tries again the next time.
+  }
+}
+
+// Only what this extension saved itself, as far as the list of downloads in the browser still has it
+async function deleteOldBackups(downloads) {
+  const found = await downloads.search({ filenameRegex: 'notes-weekly-', state: 'complete', orderBy: ['-startTime'], limit: 0 })
+  const mine = found.filter(({ byExtensionId, exists, filename }) => byExtensionId === chrome.runtime.id && exists && WEEKLY.test(filename))
+  // Two from one day are one file
+  const kept = new Set([...new Set(mine.map(({ filename }) => filename))].slice(0, KEPT_BACKUPS))
+  for (const { id, filename } of mine) {
+    if (!kept.has(filename)) {
+      try {
+        await downloads.removeFile(id)
+        await downloads.erase({ id })
+      } catch {
+        // Moved or deleted by hand
+      }
+    }
   }
 }

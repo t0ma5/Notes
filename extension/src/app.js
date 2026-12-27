@@ -1,14 +1,15 @@
 import { cleanImages } from '../shared/images.js'
-import { compareOrder, getField, hasWords, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
+import { compareOrder, doneLike, getField, hasWords, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
 import { importBackup, LOCKED, needsPassword, openTomatoBackup } from './backup.js'
 import { ask, clearMessage, h, icon, iconButton, makeSortable, openMenu, placeMessage, showMessage } from './dom.js'
 import { askMove, askNote, askReminder, backupIfDue, convertNote, isDue, remindTime, showVersions } from './extras.js'
 import { showTime } from './time.js'
 import { importMarkdown, isMarkdown } from './import.js'
 import { renderMarkdown, setTask } from './markdown.js'
+import { nameIn } from './names.js'
 import { addImages, forgetImages, isImage, showImages } from './pictures.js'
 import { refreshSettings, showSettings } from './settings.js'
-import { openNotes, tellBackground } from './storage.js'
+import { getMeta, openNotes, setMeta, tellBackground } from './storage.js'
 import { addShared, askToShare, backupKey, showShareCode, showSync, startSync, syncNow } from './sync.js'
 
 const PINNED_ROWS = 12
@@ -22,7 +23,9 @@ const isPopup = document.documentElement.classList.contains('popup')
 let engine
 // The tag that is chosen, or null for all notes
 let filter = null
+// Two other places besides the list. Never both.
 let showBin = false
+let showArchive = false
 // The ids of the notes that are selected, or null while none can be
 let selected = null
 
@@ -36,6 +39,7 @@ const allTagsOf = note => [...tagsOf(note), ...[titleOf(note), getField(note, 'b
 const isTag = (a, b) => a.toLowerCase() === b?.toLowerCase()
 const isTrashed = note => Boolean(getField(note, 'trashed'))
 const isPinned = note => Boolean(getField(note, 'pinned'))
+const isArchived = note => Boolean(getField(note, 'archived'))
 
 // The rows and images of each note, read once for every refresh: looking them up for each note takes too long with many
 let rowsByNote = new Map()
@@ -47,16 +51,21 @@ function readRows() {
   [rowsByNote, imagesByNote] = ['item', 'image'].map(kind => Map.groupBy(engine.records(kind).sort(compareOrder), record => getField(record, 'note')))
 }
 
-const sortedNotes = () => engine.records('note').filter(note => !isTrashed(note))
+const sortedNotes = () => engine.records('note').filter(note => !isTrashed(note) && !isArchived(note))
   .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || compareOrder(a, b))
+const archivedNotes = () => engine.records('note').filter(note => !isTrashed(note) && isArchived(note)).sort(compareOrder)
+const allNotes = () => [...sortedNotes(), ...archivedNotes()]
+// Notes can be moved among those of the same group
+const groupOf = note => isArchived(note) ? 'archived' : String(isPinned(note))
+const neighborsOf = id => isArchived(engine.get(id)) ? archivedNotes() : sortedNotes()
 
 function visibleNotes() {
   const words = searchWords(search.value)
   const notes = showBin
     ? engine.records('note').filter(isTrashed).sort((a, b) => getField(b, 'trashed') - getField(a, 'trashed'))
-    : sortedNotes()
+    : showArchive ? archivedNotes() : words.length > 0 ? allNotes() : sortedNotes()
   return notes.filter(note => {
-    if (!showBin && filter && !allTagsOf(note).some(tag => isTag(tag, filter))) {
+    if (!showBin && !showArchive && filter && !allTagsOf(note).some(tag => isTag(tag, filter))) {
       return false
     }
     return words.length === 0 ||
@@ -96,7 +105,7 @@ async function moveTo(list, id, targetId, after) {
 
 async function createNote(type) {
   const note = await engine.addNote(type, { tags: filter ? [filter] : [] })
-  leaveBin()
+  showList()
   refreshNow()
   openEditor(note.id, true)
 }
@@ -155,6 +164,16 @@ async function moveToBin(id) {
   })
 }
 
+async function setArchived(ids, archived) {
+  await engine.updateAll(ids, { archived })
+  refresh()
+  const text = archived ? ids.length === 1 ? 'Archived' : `${ids.length} notes archived` : 'Back in the list'
+  showMessage(text, async () => {
+    await engine.updateAll(ids, { archived: !archived })
+    focusNote(ids[0])
+  })
+}
+
 // "Undo" leads to what came back
 function focusNote(id) {
   refreshNow()
@@ -209,12 +228,13 @@ function renderSelection() {
   }
   const bar = $('selected-actions')
   const chosen = notes.filter(note => selected.has(note.id))
-  const looks = JSON.stringify(selected && [notes.map(note => note.id), chosen.map(note => [note.id, isPinned(note)])])
+  const looks = JSON.stringify(selected && [notes.map(note => note.id), chosen.map(note => [note.id, isPinned(note), isArchived(note)])])
   if (bar.dataset.looks === looks) {
     return
   }
   bar.dataset.looks = looks
-  const focused = bar.contains(document.activeElement) && document.activeElement.textContent
+  const nameOfButton = button => button.ariaLabel ?? button.textContent
+  const focused = bar.contains(document.activeElement) && nameOfButton(document.activeElement)
   const isSwitched = $('selection').hidden === Boolean(selected)
   // The bar goes away with the button that was pressed in it
   const hadFocus = $('selection').contains(document.activeElement) || document.activeElement === document.body
@@ -229,26 +249,38 @@ function renderSelection() {
     return
   }
   const ids = chosen.map(note => note.id)
-  const pinned = chosen.length > 0 && chosen.every(isPinned)
-  const action = (text, onclick, extra = '') => h('button', { type: 'button', className: `text-button ${extra}`, disabled: ids.length === 0, onclick }, text)
+  const pinned = chosen.every(isPinned)
+  const archived = chosen.every(isArchived)
+  const more = iconButton('menu', 'More', () => openMenu(more, [
+    !showArchive && [pinned ? 'Unpin' : 'Pin', async () => {
+      await engine.updateAll(ids, { pinned: !pinned })
+      select(null)
+    }],
+    ['Add tags', () => tagSelected(ids)],
+    // Only those that change, or "Undo" would change the others
+    [archived ? 'Unarchive' : 'Archive', async () => {
+      const changing = chosen.filter(note => isArchived(note) === archived).map(note => note.id)
+      select(null)
+      await setArchived(changing, !archived)
+    }]
+  ]))
+  more.ariaHasPopup = 'menu'
+  more.ariaExpanded = 'false'
+  more.disabled = ids.length === 0
   $('selected').textContent = `${ids.length} selected`
   bar.replaceChildren(
     ...(ids.length < notes.length ? [h('button', { type: 'button', className: 'text-button', onclick: () => select(notes.map(note => note.id)) }, 'All')] : []),
-    action(pinned ? 'Unpin' : 'Pin', async () => {
-      await engine.updateAll(ids, { pinned: !pinned })
-      select(null)
-    }),
-    action('Tag', () => tagSelected(ids)),
-    action('Delete', async () => {
+    h('button', { type: 'button', className: 'text-button', disabled: ids.length === 0, onclick: async () => {
       await engine.updateAll(ids, { trashed: Date.now() })
       select(null)
       showMessage(ids.length === 1 ? 'Moved to the bin' : `${ids.length} notes moved to the bin`, async () => {
         await engine.updateAll(ids, { trashed: 0 })
         focusNote(ids[0])
       })
-    }))
+    } }, 'Delete'),
+    more)
   if (focused) {
-    [...bar.querySelectorAll('button')].find(button => button.textContent === focused && !button.disabled)?.focus()
+    [...bar.querySelectorAll('button')].find(button => nameOfButton(button) === focused && !button.disabled)?.focus()
   }
 }
 
@@ -266,7 +298,8 @@ async function tagSelected(ids) {
 
 // Reminders whose time has come stay on top until they are done
 function renderReminders() {
-  const due = showBin ? [] : sortedNotes().filter(isDue).sort((a, b) => remindTime(a) - remindTime(b))
+  // Also for a note in the archive: somebody asked for it
+  const due = showBin || showArchive ? [] : allNotes().filter(isDue).sort((a, b) => remindTime(a) - remindTime(b))
   const looks = JSON.stringify(due.map(note => [note.id, note.f, rowsOf(note.id)[0]?.f]))
   if ($('reminders').dataset.looks === looks) {
     return
@@ -326,7 +359,7 @@ function goBack() {
   }
   const { cameFrom } = open
   closeEditor()
-  const last = cameFrom.findLastIndex(id => sortedNotes().some(note => note.id === id))
+  const last = cameFrom.findLastIndex(id => allNotes().some(note => note.id === id))
   if (last >= 0) {
     openEditor(cameFrom[last])
     open.cameFrom = cameFrom.slice(0, last)
@@ -337,7 +370,7 @@ function goBack() {
 function insertLink(typed) {
   const { id, body } = open
   const at = body.selectionEnd
-  const names = [...new Set(sortedNotes().filter(note => note.id !== id).map(note => linkName(titleOf(note))).filter(Boolean))]
+  const names = [...new Set(allNotes().filter(note => note.id !== id).map(note => linkName(titleOf(note))).filter(Boolean))]
   askNote(names, name => {
     if (open?.id === id) {
       body.focus()
@@ -376,25 +409,51 @@ function counterButtons(row) {
   ]
 }
 
+// Below a field for a new row: what is done and may be meant, so a click brings it back instead of having it there twice
+function offerDone(id, field, place) {
+  const note = engine.get(id)
+  const rows = typeOf(note) === 'checklist' && !getField(note, 'readOnly') ? rowsOf(id) : []
+  const isDone = row => Boolean(getField(row, 'done'))
+  const done = rows.filter(isDone)
+  const textOf = row => getField(row, 'text') ?? ''
+  const found = doneLike(done.map(textOf), rows.filter(row => !isDone(row)).map(textOf), field.value).map(i => done[i])
+  const looks = JSON.stringify(found.map(row => [row.id, textOf(row)]))
+  if (place.dataset.looks === looks) {
+    return
+  }
+  place.dataset.looks = looks
+  place.hidden = found.length === 0
+  place.replaceChildren(...found.map(row => h('li', {}, h('button', {
+    type: 'button',
+    'aria-label': `Bring back ${textOf(row)}`,
+    onclick: async () => {
+      field.value = ''
+      keepDraft(id, '')
+      field.focus()
+      offerDone(id, field, place)
+      await change(row.id, { done: false })
+    }
+  }, h('span', {}, textOf(row)), h('span', { className: 'caps' }, 'Bring back')))))
+  if (document.activeElement === field) {
+    place.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
 const openRows = note => rowsOf(note.id).filter(row => typeOf(note) === 'counter' || !getField(row, 'done'))
 
 function noteInfo(note) {
   const rows = rowsOf(note.id)
   const shared = engine.isShared(note.id) && 'Shared'
+  const archived = !showArchive && isArchived(note) && 'Archived'
   const count = openRows(note).length
   const progress = typeOf(note) === 'checklist' && rows.length > 0 && (count === 0 ? 'Done' : `${count} open`)
   const reminder = remindTime(note) > Date.now() && showTime(remindTime(note))
   const pictures = imagesOf(note.id).length
   const images = pictures > 0 && `${pictures} ${pictures === 1 ? 'image' : 'images'}`
-  return [shared, reminder, images, progress].filter(Boolean).join(' \u00b7 ')
+  return [archived, shared, reminder, images, progress].filter(Boolean).join(' \u00b7 ')
 }
 
-// Without a title the first words of the note stand in
-function nameOf(note) {
-  const words = titleOf(note) || (getField(note, 'body') ?? '').trim().split('\n')[0].replace(/^[#>\-*\s]+/, '').slice(0, 80) ||
-    getField(rowsOf(note.id)[0] ?? { f: {} }, 'text') || (imagesOf(note.id).length > 0 && 'Image')
-  return words || h('span', { className: 'untitled' }, 'Untitled')
-}
+const nameOf = note => nameIn(note, rowsOf(note.id)[0], imagesOf(note.id).length > 0) || h('span', { className: 'untitled' }, 'Untitled')
 
 // A text with the words of the search marked, for an element
 function marked(text, words) {
@@ -433,23 +492,29 @@ function pinnedContent(note) {
     content.querySelectorAll('input, button').forEach(control => { control.disabled = true })
     return content
   }
-  content.append(h('li', {}, h('input', {
+  const offered = h('ul', { className: 'offered' })
+  const field = h('input', {
     className: 'add',
     placeholder: 'Add',
     'aria-label': `Add a row to ${titleOf(note) || 'this list'}`,
     'data-key': `add-${note.id}`,
     value: draftOf(note.id),
-    oninput: event => keepDraft(note.id, event.target.value),
+    oninput: () => {
+      keepDraft(note.id, field.value)
+      offerDone(note.id, field, offered)
+    },
     onpaste: pasteRows(note.id),
     onkeydown: async event => {
-      if (event.key === 'Enter' && event.target.value.trim()) {
-        const text = event.target.value
-        event.target.value = ''
+      if (event.key === 'Enter' && field.value.trim()) {
+        const text = field.value
+        field.value = ''
         keepDraft(note.id, '')
         await addRows(note.id, text)
       }
     }
-  })))
+  })
+  offerDone(note.id, field, offered)
+  content.append(h('li', {}, field, offered))
   return content
 }
 
@@ -465,16 +530,16 @@ function buildEntry(note) {
       return
     }
     event.preventDefault()
-    const group = visibleNotes().filter(other => isPinned(other) === isPinned(note)).map(other => other.id)
+    const group = visibleNotes().filter(other => groupOf(other) === groupOf(note)).map(other => other.id)
     const target = group[group.indexOf(note.id) + (down ? 1 : -1)]
     if (target && !showBin && !selected) {
-      moveTo(sortedNotes(), note.id, target, down)
+      moveTo(neighborsOf(note.id), note.id, target, down)
     }
   }
   return h('article', {
     className: 'note',
     'data-id': note.id,
-    'data-group': String(isPinned(note)),
+    'data-group': groupOf(note),
     onclick: event => {
       if ((event.ctrlKey || event.metaKey) && !showBin && !event.target.closest('input, a')) {
         toggleSelected(note.id)
@@ -487,7 +552,7 @@ function buildEntry(note) {
     selected && h('input', { type: 'checkbox', className: 'pick', checked: isSelected, 'data-key': `pick-${note.id}`, 'aria-label': `Select ${titleOf(note) || 'this note'}`, onchange: () => toggleSelected(note.id) }),
     h('button', { type: 'button', 'data-key': `note-${note.id}`, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown', onclick: event => event.ctrlKey || event.metaKey || open(), onkeydown: move, disabled: showBin }, ...marked(nameOf(note), words)),
     info && h('span', { className: 'note-info' }, info)),
-  words.length > 0 ? hits(note, words) : !showBin && !selected && isPinned(note) && pinnedContent(note),
+  words.length > 0 ? hits(note, words) : !showBin && !showArchive && !selected && isPinned(note) && pinnedContent(note),
   showBin && h('div', { className: 'actions' },
     h('button', { type: 'button', className: 'text-button', onclick: () => change(note.id, { trashed: 0 }) }, 'Restore'),
     h('button', { type: 'button', className: 'text-button danger', onclick: () => deleteForGood([note]) }, 'Delete')))
@@ -500,7 +565,7 @@ function renderList() {
   const focused = document.activeElement?.dataset?.key
   const place = [...list.children].findIndex(entry => entry.contains(document.activeElement))
   const wanted = notes.map(note => {
-    const looks = JSON.stringify([showBin, selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).length, note.f, rowsOf(note.id).map(row => [row.id, row.f])])
+    const looks = JSON.stringify([showBin, showArchive, selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).length, note.f, rowsOf(note.id).map(row => [row.id, row.f])])
     const shown = shownEntries.get(note.id)
     if (shown?.looks === looks) {
       return shown.entry
@@ -533,8 +598,11 @@ function emptyMessage() {
   if (showBin) {
     return h('p', { className: 'empty' }, 'The bin is empty')
   }
-  if (search.value.trim() || filter) {
+  if (search.value.trim() || (filter && !showArchive)) {
     return h('p', { className: 'empty' }, 'Nothing found')
+  }
+  if (showArchive) {
+    return h('p', { className: 'empty' }, 'The archive is empty')
   }
   return h('div', { className: 'empty' }, 'No notes yet', h('div', { className: 'actions' },
     h('button', { type: 'button', className: 'text-button primary', onclick: () => createNote('checklist') }, 'New checklist'),
@@ -545,13 +613,14 @@ function renderTags() {
   // The first way it is written counts for all
   const tags = [...Map.groupBy(sortedNotes().flatMap(allTagsOf), tag => tag.toLowerCase()).values()].map(([tag]) => tag).sort((a, b) => a.localeCompare(b))
   filter = tags.find(tag => isTag(tag, filter)) ?? null
-  const looks = JSON.stringify([tags, filter, showBin])
+  const isElsewhere = showBin || showArchive
+  const looks = JSON.stringify([tags, filter, isElsewhere])
   if ($('chips').dataset.looks === looks) {
     return
   }
   $('chips').dataset.looks = looks
   const hadFocus = $('chips').contains(document.activeElement)
-  $('chips').replaceChildren(...(showBin || tags.length === 0 ? [] : [null, ...tags].map(tag => h('button', {
+  $('chips').replaceChildren(...(isElsewhere || tags.length === 0 ? [] : [null, ...tags].map(tag => h('button', {
     type: 'button',
     className: 'chip',
     'aria-pressed': String(tag === filter),
@@ -652,7 +721,10 @@ function openEditor(id, isNew = false) {
       placeholder: 'Add',
       'aria-label': 'Add a row',
       value: draftOf(id),
-      oninput: () => keepDraft(id, open.add.value),
+      oninput: () => {
+        keepDraft(id, open.add.value)
+        offerDone(id, open.add, open.offered)
+      },
       onkeydown: async event => {
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -664,10 +736,11 @@ function openEditor(id, isNew = false) {
       },
       onpaste: pasteRows(id)
     })
+    open.offered = h('ul', { className: 'offered' })
     for (const rows of [open.list, open.doneList]) {
       makeSortable(rows, { handle: '.handle', onMove: (row, target, after) => isReadOnly(id) ? null : moveTo(rowsOf(id), row, target, after) })
     }
-    content.append(open.list, open.add, open.done)
+    content.append(open.list, open.add, open.offered, open.done)
     // A new list begins with its title, so that is where a copied one is pasted
     open.title.addEventListener('paste', event => open.title.value || pasteRows(id)(event))
   }
@@ -739,6 +812,7 @@ function renderEditor() {
   open.pin.setAttribute('aria-label', open.pin.title)
   open.title.readOnly = open.tags.readOnly = readOnly
   open.notice.textContent = [
+    isArchived(note) && 'In the archive: not in the list, but the search finds it.',
     getField(note, 'conflictOf') && 'This note was changed on two devices at once. This is the earlier version.',
     readOnly && 'Read only. You can change that in the menu.'
   ].filter(Boolean).join(' ')
@@ -771,6 +845,7 @@ function renderEditor() {
   open.done.hidden = done.length === 0
   open.doneTitle.textContent = `Done (${done.length})`
   open.add.hidden = readOnly
+  offerDone(open.id, open.add, open.offered)
   const ids = new Set(rows.map(row => row.id))
   for (const id of open.rows.keys()) {
     if (!ids.has(id)) {
@@ -930,6 +1005,13 @@ function noteMenu(id) {
       }
     }],
     null,
+    isArchived(note) ? ['Unarchive', () => setArchived([id], false)] : ['Archive', async () => {
+      // One that is still empty is deleted
+      await closeEditor()
+      if (sortedNotes().some(note => note.id === id)) {
+        await setArchived([id], true)
+      }
+    }],
     ['Delete', async () => {
       closeEditor()
       await moveToBin(id)
@@ -1039,7 +1121,7 @@ async function takeImages(files) {
     receiving.delete(id)
   }
   if (!before && !open) {
-    leaveBin()
+    showList()
     refreshNow()
     openEditor(id)
   } else if (open?.id !== id) {
@@ -1129,8 +1211,10 @@ function openTab(query = '') {
   window.close()
 }
 
-function leaveBin() {
+// From the bin or the archive
+function showList() {
   showBin = false
+  showArchive = false
   search.value = ''
 }
 
@@ -1139,12 +1223,17 @@ function mainMenu() {
   return [
     ...(showBin
       ? [
-          ['Back to notes', () => { leaveBin(); refreshNow() }],
+          ['Back to notes', () => { showList(); refreshNow() }],
           trashed.length > 0 && ['Empty bin', () => deleteForGood(trashed)]
+        ]
+      : showArchive ? [
+          ['Back to notes', () => { showList(); refreshNow() }],
+          visibleNotes().length > 0 && ['Select notes', () => select([])]
         ]
       : [
           visibleNotes().length > 1 && ['Select notes', () => select([])],
-          ['Bin', () => { leaveBin(); showBin = true; refreshNow() }],
+          ['Archive', () => { showList(); showArchive = true; refreshNow() }],
+          ['Bin', () => { showList(); showBin = true; refreshNow() }],
           ['Add shared note', async () => {
             await addShared(engine)
             refresh()
@@ -1181,7 +1270,7 @@ function refresh() {
 function refreshNow() {
   refreshing = false
   readRows()
-  $('heading').textContent = showBin ? 'Bin' : 'Notes'
+  $('heading').textContent = showBin ? 'Bin' : showArchive ? 'Archive' : 'Notes'
   renderTags()
   renderReminders()
   renderSelection()
@@ -1225,7 +1314,7 @@ $('file').addEventListener('change', () => $('file').files[0] && readFiles([...$
 $('image-file').addEventListener('change', () => takeImages([...$('image-file').files]))
 search.addEventListener('input', refresh)
 makeSortable(list, {
-  onMove: (id, target, after) => showBin || selected ? null : moveTo(sortedNotes(), id, target, after)
+  onMove: (id, target, after) => showBin || selected ? null : moveTo(neighborsOf(id), id, target, after)
 })
 // Known before the menu is used: the panel only opens right after a click
 const windowId = isPopup ? (await chrome.windows.getCurrent()).id : null
@@ -1252,6 +1341,18 @@ if (location.search === '?sync') {
   // Browsers only open a file dialog after a click
   history.replaceState(null, '', 'app.html')
   ask({ title: 'Import', text: 'A backup of this app or of Tomato Notes, Markdown files (.md), or a zip of them.', action: 'Choose file' }).then(yes => yes && chooseBackup())
+} else if (location.search === '?start') {
+  // From the address bar
+  history.replaceState(null, '', 'app.html')
+  const start = await getMeta('start')
+  await setMeta('start', undefined)
+  if (start?.note && allNotes().some(note => note.id === start.note)) {
+    openEditor(start.note)
+  } else if (start?.search) {
+    search.value = start.search
+    refreshNow()
+    search.focus()
+  }
 } else if (location.search.startsWith('?image=')) {
   const id = location.search.slice(7)
   history.replaceState(null, '', 'app.html')

@@ -269,6 +269,15 @@ class SyncTest {
         syncAll()
         assertEquals(listOf("", "from the PC", "from the phone"), phone.bodies())
         assertEquals(text, phone.notes.records("note").single { it.text("conflictOf").isNotEmpty() }.text("conflictOf"))
+        // A version that lost never goes to the archive, where nobody would see it
+        phone.notes.update(text, "archived" to true)
+        syncAll()
+        assertTrue(pc.notes.get(text)!!.flag("archived"))
+        phone.notes.update(text, "body" to "phone again")
+        pc.notes.update(text, "body" to "PC again")
+        syncAll()
+        assertEquals(listOf(text), phone.notes.archive().map { it.id })
+        assertEquals(phone.notes.list().map { it.id }.toSet(), pc.notes.list().map { it.id }.toSet())
         // Deleting for good wins over an edit
         pc.notes.delete(listOf(list))
         phone.notes.update(row, "text" to "edited")

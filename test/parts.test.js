@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { decryptRecord, deriveKeys, encryptRecord, makeCode, newVaultKey, PAIRING, readCode, SHARING, toHex } from '../extension/shared/crypto.js'
-import { checkRecord, Clock, hasWords, linesWith, marksIn, mergeText, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../extension/shared/records.js'
+import { checkRecord, Clock, doneLike, hasWords, linesWith, marksIn, mergeText, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../extension/shared/records.js'
 import { makeServer } from './helpers.js'
 
 test('a record opens only with its key and its id, and not when changed', async () => {
@@ -52,7 +52,7 @@ test('fixed values', async () => {
   if (!existsSync(file)) {
     writeFileSync(file, JSON.stringify(actual, null, 2) + '\n')
   }
-  const { tags, rows, noteRows, search, lines, files, newer, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
+  const { tags, rows, noteRows, search, lines, doneLike, files, newer, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(actual, expected)
 })
 
@@ -100,6 +100,12 @@ test('searching: words in any order, without accents', () => {
     assert.deepEqual(linesWith(lines, searchWords(typed)), shown, typed)
   }
   assert.ok(hasWords(['x'], searchWords(' ')))
+})
+
+test('done rows that are meant by what is typed', () => {
+  for (const [done, open, typed, expected] of vectors.doneLike) {
+    assert.deepEqual(doneLike(done, open, typed).map(i => done[i]), expected, typed)
+  }
 })
 
 test('order keys stay sorted and short', () => {

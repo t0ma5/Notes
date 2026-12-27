@@ -54,6 +54,7 @@ import notesync.app.data.TEXT
 import notesync.app.data.Version
 import notesync.app.data.Versions
 import notesync.app.data.checkRecord
+import notesync.app.data.doneLike
 import notesync.app.data.hasWords
 import notesync.app.data.importMarkdown
 import notesync.app.data.isNewer
@@ -152,6 +153,9 @@ class DataTest {
         }
         for ((lines, typed, shown) in vectors.getValue("lines").jsonArray.map { it.jsonArray }) {
             assertEquals(strings(shown), linesWith(strings(lines), searchWords(typed.jsonPrimitive.content)))
+        }
+        for ((done, open, typed, expected) in vectors.getValue("doneLike").jsonArray.map { it.jsonArray }) {
+            assertEquals(typed.toString(), strings(expected), doneLike(strings(done), strings(open), typed.jsonPrimitive.content).map(strings(done)::get))
         }
         for ((name, text, images, note) in vectors.getValue("files").jsonArray.map { it.jsonArray }) {
             val page = readMarkdown(name.jsonPrimitive.content, text.jsonPrimitive.content) { it in strings(images) }
@@ -337,6 +341,42 @@ class DataTest {
         val empty = notes.addNote(TEXT, null)
         notes.deleteIfEmpty(empty)
         assertTrue(notes.list().isEmpty())
+    }
+
+    @Test
+    fun `the archive is neither the list nor the bin`() {
+        val plan = notes.addNote(TEXT, "work")
+        notes.update(plan, "title" to "Plan", "pinned" to true)
+        val other = notes.addNote(TEXT, null)
+        notes.update(other, "title" to "Other", "body" to "[[Plan]]")
+        notes.update(plan, "archived" to true)
+        assertEquals(listOf("Other"), notes.list().map { it.text("title") })
+        assertEquals(listOf("Plan"), notes.archive().map { it.text("title") })
+        assertEquals(listOf("Other", "Plan"), notes.all().map { it.text("title") })
+        assertTrue(notes.tags().isEmpty() && notes.bin().isEmpty())
+        // Links go on
+        assertEquals(plan, notes.findByTitle("plan")!!.id)
+        assertEquals(listOf(other), notes.linksTo(plan, "Plan").map { it.id })
+        notes.update(plan, "trashed" to 1)
+        assertTrue(notes.archive().isEmpty() && notes.bin().size == 1)
+        // Shared from the archive it stays there, for this person only
+        notes.update(plan, "trashed" to 0)
+        val shared = notes.shareNote(plan)
+        assertEquals(listOf(shared), notes.archive().map { it.id })
+        val sharedRecord = notes.allEntries().single { it.record.id == shared }.record
+        assertFalse("archived" in sharedRecord.f)
+    }
+
+    @Test
+    fun `only weekly backups are deleted, and the last 8 stay`() {
+        val weekly = (1..10).map { it.toLong() to "notes-weekly-2026-01-${it.toString().padStart(2, '0')}.notesync" }
+        assertEquals(listOf(2L, 1L), tooManyWeekly(weekly))
+        assertEquals(emptyList<Long>(), tooManyWeekly(weekly.take(8)))
+        val byHand = listOf(20L to "notes-2026-01-01.notesync", 21L to "my notes-weekly-2026-01-01.notesync", 22L to "notes-weekly-2026-01-01.notesync.txt", 23L to "notes-abcdef.png")
+        assertEquals(emptyList<Long>(), tooManyWeekly(byHand + weekly.take(8)))
+        // A second one from the same day
+        assertEquals(listOf(1L), tooManyWeekly(weekly.take(8) + (30L to "notes-weekly-2026-01-08 (1).notesync")))
+        assertEquals(listOf(1L), tooManyWeekly(weekly.take(8) + (30L to weeklyName())))
     }
 
     @Test

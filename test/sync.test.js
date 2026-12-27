@@ -79,6 +79,21 @@ test('changes to the same line keep both texts', async () => {
   assert.equal(notes.filter(n => getField(n, 'conflictOf') === note.id).length, 1)
 })
 
+test('the archive goes to all devices, and a second version of a note never lands in it', async () => {
+  const { pc, phone, syncAll } = await pair()
+  const note = await pc.create('note', { type: 'text', title: 'Plan', body: 'start' })
+  await syncAll()
+  await pc.update(note.id, { archived: true })
+  await syncAll()
+  assert.equal(getField(phone.get(note.id), 'archived'), true)
+  await pc.update(note.id, { body: 'from the PC' })
+  await phone.update(note.id, { body: 'from the phone' })
+  await syncAll()
+  const archived = device => device.records('note').map(n => [Boolean(getField(n, 'conflictOf')), getField(n, 'archived')]).sort()
+  assert.deepEqual(archived(pc), [[false, true], [true, false]])
+  assert.deepEqual(archived(phone), archived(pc))
+})
+
 test('an answer that gets lost leaves no duplicate', async () => {
   const { server, pc, phone, syncAll } = await pair()
   const note = await pc.create('note', { type: 'text', body: 'first' })

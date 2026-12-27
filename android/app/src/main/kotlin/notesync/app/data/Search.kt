@@ -5,6 +5,7 @@ package notesync.app.data
 import java.text.Normalizer
 import java.util.Locale
 
+private const val MAX_DONE = 3
 private const val MAX_LINES = 3
 private const val MAX_CHARS = 200
 private val ACCENTS = Regex("""\p{M}+""")
@@ -26,6 +27,23 @@ fun hasWords(texts: List<String>, words: List<String>): Boolean {
     }
     val all = fold(texts.joinToString("\n"))
     return words.all { it in all }
+}
+
+// The rows of a checklist that are done and may be meant by what is typed, so they can come back instead of being added
+// twice: places in `done`, at most 3. The typed text has to begin a word. Those that begin with it come first, and what is
+// open already is left out.
+fun doneLike(done: List<String>, open: List<String>, typed: String): List<Int> {
+    fun simple(text: String) = fold(text).split(SPACE).filter { it.isNotEmpty() }.joinToString(" ")
+    val wanted = simple(typed)
+    if (wanted.length < 2) {
+        return emptyList()
+    }
+    val seen = open.mapTo(mutableSetOf(), ::simple)
+    return done.withIndex().mapNotNull { (i, text) ->
+        val row = simple(text)
+        val at = " $row".indexOf(" $wanted")
+        if (at >= 0 && seen.add(row)) i to (at > 0) else null
+    }.sortedBy { it.second }.take(MAX_DONE).map { it.first }
 }
 
 // Where the words are in a text: start and end of each place, in order and never overlapping

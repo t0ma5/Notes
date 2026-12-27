@@ -113,7 +113,7 @@ export async function showSettings({ engine, isLinked, openSync, chooseBackup })
         localStorage.setItem('theme', on ? 'light' : 'dark')
       }),
       group('Backup'),
-      toggle('Weekly backup', 'Once a week in your downloads, in “Notes”', backupOn, async on => {
+      toggle('Weekly backup', 'Once a week in your downloads, in “Notes”. The last 8 are kept.', backupOn, async on => {
         await setBackupOn(on)
         await backupIfDue(engine)
       }),

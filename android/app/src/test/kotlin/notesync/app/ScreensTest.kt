@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -541,6 +542,97 @@ class ScreensTest {
     }
 
     @Test
+    fun `the archive`() {
+        fill()
+        val trip = notes.findByTitle("Trip to Tampere")!!.id
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Archive").performClick()
+        rule.onNodeWithText("1 note archived").assertIsDisplayed()
+        rule.onNodeWithText("Trip to Tampere").assertDoesNotExist()
+        rule.onNodeWithText("travel").assertDoesNotExist()
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil { notes.archive().isEmpty() }
+        // Several at once
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Select notes").performClick()
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        rule.onNodeWithText("Work").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Archive").performClick()
+        rule.waitUntil { notes.archive().size == 2 }
+        rule.onNodeWithText("Work").assertDoesNotExist()
+        // Searching finds them
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("umbrella")
+        rule.onNodeWithText("Archived").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close search").performClick()
+        // A reminder shows up all the same
+        rule.runOnIdle { notes.update(trip, "remind" to 1) }
+        rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
+        rule.runOnIdle { notes.update(trip, "remind" to 0) }
+
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Archive").performClick()
+        rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
+        rule.onNodeWithText("Shopping").assertDoesNotExist()
+        picture("archive")
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        rule.onNodeWithText("In the archive: not in the list, but the search finds it.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        picture("menu-archived")
+        rule.onNodeWithText("Unarchive").performClick()
+        rule.onNodeWithText("Back in the list").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        // Still in the archive, with what is left of it
+        rule.onNodeWithText("Trip to Tampere").assertDoesNotExist()
+        rule.onNodeWithText("Work").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Select notes").performClick()
+        rule.onNodeWithText("Work").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Unarchive").performClick()
+        rule.onNodeWithText("The archive is empty").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Work").assertIsDisplayed()
+    }
+
+    @Test
+    fun `what is done comes back when its beginning is typed`() {
+        fill()
+        val list = notes.findByTitle("Work")!!.id
+        rule.runOnIdle { notes.update(notes.rows(list).filter { it.text("text") != "Call Mika" }.map { it.id }, "done" to true) }
+        rule.onNodeWithText("Work").performClick()
+        rule.onNodeWithContentDescription("Add a row").performTextInput("aakk")
+        rule.onNodeWithText("Bring back").assertIsDisplayed()
+        picture("bring-back")
+        rule.onNodeWithText("Bring back").performClick()
+        rule.onNodeWithText("Bring back").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Add a row").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(listOf("Call Mika", "Ääkköset ja ğüşı"), notes.rows(list).filter { !it.flag("done") }.map { it.text("text") }) }
+        // What is open already is not offered
+        rule.onNodeWithContentDescription("Add a row").performTextInput("Call")
+        rule.onNodeWithText("Bring back").assertDoesNotExist()
+        // In the list too
+        rule.runOnIdle { notes.update(list, "pinned" to true) }
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.runOnIdle { assertEquals(5, notes.rows(list).size) }
+        rule.onAllNodesWithContentDescription("Add a row").onFirst().performTextInput("send")
+        rule.onNodeWithText("Bring back").performClick()
+        rule.runOnIdle { assertTrue(notes.rows(list).none { it.text("text") == "Send invoice" && it.flag("done") }) }
+    }
+
+    @Test
+    fun `the button in the quick settings`() {
+        fill()
+        val tile = Robolectric.buildService(NewNoteTile::class.java).create().get()
+        tile.onClick()
+        val tap = shadowOf(app).nextStartedActivity
+        assertEquals(TapActivity::class.java.name, tap.component!!.className)
+        assertEquals(TEXT, tap.getStringExtra(START))
+    }
+
+    @Test
     fun `rows go to another list`() {
         fill()
         rule.onNodeWithText("Work").performClick()
@@ -688,7 +780,7 @@ class ScreensTest {
         rule.waitUntil(5_000) { app.getSharedPreferences("settings", 0).getLong("lastBackup", 0) > 0 }
         val file = saved().last()
         assertEquals("Download/Notes", file.getAsString("relative_path"))
-        assertTrue(file.getAsString("_display_name").startsWith("notes-"))
+        assertEquals(weeklyName(), file.getAsString("_display_name"))
         rule.runOnUiThread { app.scope.launch { app.tick() } }
         rule.waitForIdle()
         assertEquals(before + 1, saved().size)

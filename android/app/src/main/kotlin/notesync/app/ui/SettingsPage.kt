@@ -47,6 +47,8 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import notesync.app.NotesApp
 import notesync.app.R
+import notesync.app.askForTile
+import notesync.app.canAskForTile
 import notesync.app.data.PROJECT
 import notesync.app.data.Sync
 import notesync.app.data.isNewer
@@ -82,6 +84,15 @@ fun SettingsPage(
 
             Group(R.string.look)
             Setting(R.string.light_theme, null, light, onLight)
+
+            if (canAskForTile) {
+                val context = LocalContext.current
+                val resources = LocalResources.current
+                Group(R.string.quick_settings)
+                Press(stringResource(R.string.tile), stringResource(R.string.tile_note)) {
+                    askForTile(context) { text -> if (text != null) messages.show(resources.getString(text)) }
+                }
+            }
 
             Group(R.string.security)
             Setting(R.string.app_lock, R.string.app_lock_note, lock.isOn) {

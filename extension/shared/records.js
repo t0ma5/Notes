@@ -58,7 +58,7 @@ export class Clock {
 const KINDS_OF_VALUES = [
   [value => typeof value === 'string', ['type', 'title', 'body', 'text', 'note', 'order', 'repeat', 'conflictOf', 'key', 'name', 'was']],
   [Number.isFinite, ['created', 'trashed', 'remind', 'count', 'width', 'height', 'size']],
-  [value => typeof value === 'boolean', ['pinned', 'readOnly', 'done', 'gone']],
+  [value => typeof value === 'boolean', ['pinned', 'readOnly', 'archived', 'done', 'gone']],
   [value => Array.isArray(value) && value.every(tag => typeof tag === 'string'), ['tags']]
 ]
 const CHECKS = new Map(KINDS_OF_VALUES.flatMap(([check, names]) => names.map(name => [name, check])))
@@ -351,6 +351,30 @@ export function marksIn(text, words) {
     }
   }
   return marks
+}
+
+const MAX_DONE = 3
+
+// The rows of a checklist that are done and may be meant by what is typed, so they can come back instead of being added
+// twice: places in `done`, at most 3. The typed text has to begin a word. Those that begin with it come first, and what is
+// open already is left out.
+export function doneLike(done, open, typed) {
+  const simple = text => fold(text).split(/\s+/).filter(Boolean).join(' ')
+  const wanted = simple(typed)
+  if (wanted.length < 2) {
+    return []
+  }
+  const seen = new Set(open.map(simple))
+  const found = []
+  for (const [i, text] of done.entries()) {
+    const row = simple(text)
+    const at = ` ${row}`.indexOf(` ${wanted}`)
+    if (at >= 0 && !seen.has(row)) {
+      seen.add(row)
+      found.push([at > 0 ? 1 : 0, i])
+    }
+  }
+  return found.sort((a, b) => a[0] - b[0]).slice(0, MAX_DONE).map(([, i]) => i)
 }
 
 const MAX_LINES = 3

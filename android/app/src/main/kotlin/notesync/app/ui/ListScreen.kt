@@ -1,5 +1,6 @@
 package notesync.app.ui
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -72,6 +75,7 @@ import notesync.app.data.COUNTER
 import notesync.app.data.Notes
 import notesync.app.data.Record
 import notesync.app.data.TEXT
+import notesync.app.data.doneLike
 import notesync.app.data.linesWith
 import notesync.app.data.marksIn
 import notesync.app.data.searchWords
@@ -99,7 +103,10 @@ fun ListScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    var inBin by rememberSaveable { mutableStateOf(false) }
+    var place by rememberSaveable { mutableStateOf(Place.LIST) }
+    val inBin = place == Place.BIN
+    val inArchive = place == Place.ARCHIVE
+    val inList = place == Place.LIST
     var words by rememberSaveable { mutableStateOf<String?>(null) }
     var chosenTag by rememberSaveable { mutableStateOf<String?>(null) }
     var toDelete by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -107,10 +114,10 @@ fun ListScreen(
     var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var askTags by rememberSaveable { mutableStateOf(false) }
     val tags = notes.tags()
-    val tag = tags.find { it.equals(chosenTag, ignoreCase = true) }?.takeIf { !inBin }
+    val tag = tags.find { it.equals(chosenTag, ignoreCase = true) }?.takeIf { inList }
     LaunchedEffect(startSearch) {
         if (startSearch) {
-            inBin = false
+            place = Place.LIST
             selected = null
             askTags = false
             words = ""
@@ -118,7 +125,7 @@ fun ListScreen(
         }
     }
     val searched = remember(words) { searchWords(words.orEmpty()) }
-    val shown = (if (inBin) notes.bin() else notes.list())
+    val shown = (if (inBin) notes.bin() else if (inArchive) notes.archive() else if (searched.isEmpty()) notes.list() else notes.all())
         .filter { (tag == null || notes.hasTag(it, tag)) && notes.matches(it, searched) }
         .associateBy { it.id }
     val reorder = rememberReorder(listState)
@@ -131,8 +138,8 @@ fun ListScreen(
     // Only those that a search or a tag doesn't hide, so nothing is changed unseen
     val chosen = selected?.filter { it in shown }
 
-    BackHandler(inBin || words != null || selected != null) {
-        if (selected != null) selected = null else if (words != null) words = null else inBin = false
+    BackHandler(!inList || words != null || selected != null) {
+        if (selected != null) selected = null else if (words != null) words = null else place = Place.LIST
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -140,6 +147,7 @@ fun ListScreen(
             val search = words
             if (chosen != null) {
                 val pinned = chosen.isNotEmpty() && chosen.all { shown.getValue(it).flag("pinned") }
+                val archived = chosen.isNotEmpty() && chosen.all { shown.getValue(it).flag("archived") }
                 IconAction(R.drawable.ic_close, stringResource(R.string.stop_selecting), { selected = null }, Modifier.padding(start = 6.dp))
                 Caps(stringResource(R.string.selected_count, chosen.size), Modifier.weight(1f).padding(start = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.typography.labelLarge)
                 if (chosen.isNotEmpty()) {
@@ -158,6 +166,11 @@ fun ListScreen(
                         Choice(if (pinned) R.string.unpin else R.string.pin) {
                             notes.update(chosen, "pinned" to !pinned)
                             selected = null
+                        }.takeIf { chosen.isNotEmpty() && !inArchive },
+                        Choice(if (archived) R.string.unarchive else R.string.archive) {
+                            // Only those that change, or "Undo" would change the others
+                            setArchived(notes, chosen.filter { shown.getValue(it).flag("archived") == archived }, !archived, messages, resources)
+                            selected = null
                         }.takeIf { chosen.isNotEmpty() },
                         Choice(R.string.add_tags) { askTags = true }.takeIf { chosen.isNotEmpty() },
                     )
@@ -171,30 +184,34 @@ fun ListScreen(
                 )
                 IconAction(R.drawable.ic_close, stringResource(R.string.close_search), { words = null })
             } else {
-                if (inBin) {
-                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { inBin = false }, Modifier.padding(start = 6.dp))
+                if (!inList) {
+                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { place = Place.LIST }, Modifier.padding(start = 6.dp))
                 }
                 Caps(
-                    stringResource(if (inBin) R.string.bin else R.string.notes),
-                    Modifier.padding(start = if (inBin) 6.dp else SidePadding, end = 12.dp).semantics { heading() },
+                    stringResource(if (inBin) R.string.bin else if (inArchive) R.string.archive else R.string.notes),
+                    Modifier.padding(start = if (inList) SidePadding else 6.dp, end = 12.dp).semantics { heading() },
                     MaterialTheme.typography.labelLarge,
                 )
                 Caps(syncState.orEmpty(), Modifier.weight(1f), MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant)
                 IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
-                if (!inBin) {
+                if (inList) {
                     MenuAction(R.drawable.ic_add, stringResource(R.string.new_note)) {
                         listOf(R.string.text_note to TEXT, R.string.checklist to CHECKLIST, R.string.counter to COUNTER).map { (name, type) ->
                             Choice(name) { onOpen(notes.addNote(type, tag), true) }
                         } + listOfNotNull(Choice(R.string.paste_image, divider = true, action = onPaste).takeIf { context.hasCopiedImage() })
                     }
                 }
-                MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
-                    if (inBin) {
+                // Nothing to choose in an empty archive
+                if (!inArchive || ids.isNotEmpty()) MenuAction(R.drawable.ic_more, stringResource(R.string.menu)) {
+                    if (inArchive) {
+                        listOf(Choice(R.string.select_notes) { selected = emptyList() })
+                    } else if (inBin) {
                         listOf(Choice(R.string.empty_bin) { toDelete = notes.bin().map { it.id } })
                     } else {
                         listOfNotNull(
                             Choice(R.string.select_notes) { selected = emptyList() }.takeIf { ids.size > 1 },
-                            Choice(R.string.bin) { inBin = true },
+                            Choice(R.string.archive) { place = Place.ARCHIVE },
+                            Choice(R.string.bin) { place = Place.BIN },
                             Choice(R.string.add_shared, action = onAddShared),
                             Choice(R.string.settings, action = onSettings),
                         )
@@ -202,19 +219,19 @@ fun ListScreen(
                 }
             }
         }
-        if (tags.isNotEmpty() && !inBin) {
+        if (tags.isNotEmpty() && inList) {
             Tags(tags, tag) { chosenTag = it }
         }
-        if (!inBin) {
-            // The others come up once these are done
-            for (note in notes.list().filter { it.number("remind") in 1..now }.sortedBy { it.number("remind") }.take(MAX_REMINDERS)) {
+        if (inList) {
+            // The others come up once these are done. Also for a note in the archive: somebody asked for it.
+            for (note in notes.all().filter { it.number("remind") in 1..now }.sortedBy { it.number("remind") }.take(MAX_REMINDERS)) {
                 Reminder(notes, note, messages) { onOpen(note.id, false) }
             }
         }
         if (ids.isEmpty()) {
-            val isStart = !inBin && words.isNullOrBlank()
+            val isStart = inList && words.isNullOrBlank()
             Empty(
-                stringResource(if (isStart) R.string.no_notes else if (words.isNullOrBlank()) R.string.bin_empty else R.string.nothing_found),
+                stringResource(if (isStart) R.string.no_notes else if (!words.isNullOrBlank()) R.string.nothing_found else if (inArchive) R.string.archive_empty else R.string.bin_empty),
                 if (isStart) ({ onOpen(notes.addNote(CHECKLIST, null), true) }) else null,
                 files.open,
             )
@@ -235,8 +252,8 @@ fun ListScreen(
                         BinEntry(notes, note, searched, { notes.update(id, "trashed" to 0) }, { toDelete = listOf(id) })
                     } else {
                         // Moving among notes that a search or a tag hides would put it in unexpected places
-                        val canMove = tag == null && words.isNullOrBlank() && chosen == null
-                        Entry(notes, note, searched, reorder, group, canMove, chosen?.contains(id), messages) {
+                        val canMove = inList && tag == null && words.isNullOrBlank() && chosen == null
+                        Entry(notes, note, searched, reorder, group, canMove, chosen?.contains(id), inArchive, messages) {
                             if (chosen == null) onOpen(id, false) else selected = if (id in chosen) chosen - id else chosen + id
                         }
                     }
@@ -262,6 +279,14 @@ fun ListScreen(
             toDelete = emptyList()
         }
     }
+}
+
+enum class Place { LIST, ARCHIVE, BIN }
+
+fun setArchived(notes: Notes, ids: List<String>, archived: Boolean, messages: Messages, resources: Resources) {
+    notes.update(ids, "archived" to archived)
+    val text = if (archived) resources.getQuantityString(R.plurals.notes_archived, ids.size, ids.size) else resources.getString(R.string.back_in_list)
+    messages.show(text) { notes.update(ids, "archived" to !archived) }
 }
 
 @Composable
@@ -303,7 +328,7 @@ fun nameOf(notes: Notes, note: Record): String = note.text("title")
     .ifEmpty { notes.rows(note.id).firstOrNull()?.text("text").orEmpty() }
 
 @Composable
-private fun NameLine(notes: Notes, note: Record, searched: List<String>) {
+private fun NameLine(notes: Notes, note: Record, searched: List<String>, inArchive: Boolean = false) {
     val name = nameOf(notes, note)
     val rows = notes.rows(note.id)
     val open = rows.count { !it.flag("done") }
@@ -321,6 +346,7 @@ private fun NameLine(notes: Notes, note: Record, searched: List<String>) {
         )
         val remind = note.number("remind").takeIf { it > System.currentTimeMillis() }?.let { formatTime(it) }
         val info = listOfNotNull(
+            if (note.flag("archived") && !inArchive) stringResource(R.string.archived) else null,
             if (notes.isShared(note.id)) stringResource(R.string.shared) else null,
             remind,
             if (images > 0) pluralStringResource(R.plurals.images, images, images) else null,
@@ -364,7 +390,7 @@ private fun Hits(notes: Notes, note: Record, searched: List<String>) {
 
 // isSelected: null while notes can't be selected
 @Composable
-private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: Reorder, group: List<String>, canMove: Boolean, isSelected: Boolean?, messages: Messages, onOpen: () -> Unit) {
+private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: Reorder, group: List<String>, canMove: Boolean, isSelected: Boolean?, inArchive: Boolean, messages: Messages, onOpen: () -> Unit) {
     val resources = LocalResources.current
     val id = note.id
     val moveToBin = {
@@ -395,10 +421,10 @@ private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: R
             Square(isSelected, Modifier.padding(top = 3.dp))
         }
         Column(Modifier.weight(1f)) {
-            NameLine(notes, note, searched)
+            NameLine(notes, note, searched, inArchive)
             if (searched.isNotEmpty()) {
                 Hits(notes, note, searched)
-            } else if (note.flag("pinned") && isSelected == null) {
+            } else if (note.flag("pinned") && isSelected == null && !inArchive) {
                 PinnedContent(notes, note)
             }
         }
@@ -439,28 +465,62 @@ private fun PinnedContent(notes: Notes, note: Record) {
     }
 }
 
-// Every line becomes a row, and the keyboard stays for the next one
+// Every line becomes a row, and the keyboard stays for the next one. Below it is what is done and may be meant: a tap
+// brings it back instead of having it there twice.
 @Composable
 fun AddField(notes: Notes, noteId: String, modifier: Modifier = Modifier, text: String? = null, onText: ((String) -> Unit)? = null) {
     val drafts = LocalDrafts.current
     val value = text ?: drafts[noteId].orEmpty()
     val change = onText ?: { if (it.isEmpty()) drafts.remove(noteId) else drafts[noteId] = it }
+    val isList = notes.get(noteId)?.text("type") == CHECKLIST
+    val rows = notes.rows(noteId)
+    val offered = remember(rows, value, isList) {
+        val (done, open) = rows.partition { it.flag("done") }
+        if (isList) doneLike(done.map { it.text("text") }, open.map { it.text("text") }, value).map(done::get) else emptyList()
+    }
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(offered) {
+        // Or the keyboard would cover it
+        if (offered.isNotEmpty()) {
+            requester.bringIntoView()
+        }
+    }
+    Column(modifier.bringIntoViewRequester(requester)) {
+        NewRowField(value, change) { notes.addRows(noteId, it) }
+        for (row in offered) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    notes.update(row.id, "done" to false)
+                    change("")
+                }.heightIn(min = 48.dp),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterVertically,
+            ) {
+                Text(row.text("text"), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                Caps(stringResource(R.string.bring_back), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewRowField(value: String, change: (String) -> Unit, add: (String) -> Unit) {
     PlainField(
         value,
         {
             if ('\n' in it) {
-                notes.addRows(noteId, it)
+                add(it)
                 change("")
             } else {
                 change(it)
             }
         },
         stringResource(R.string.add_row),
-        modifier.padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         stringResource(R.string.add),
         keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         actions = KeyboardActions {
-            notes.addRows(noteId, value)
+            add(value)
             change("")
         },
     )

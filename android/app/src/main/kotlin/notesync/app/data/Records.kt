@@ -72,7 +72,7 @@ private val CHECKS: Map<String, (JsonElement) -> Boolean> = buildMap {
     fun hold(check: (JsonElement) -> Boolean, vararg names: String) = names.forEach { put(it, check) }
     hold(::isText, "type", "title", "body", "text", "note", "order", "repeat", "conflictOf", "key", "name", "was")
     hold(::isNumber, "created", "trashed", "remind", "count", "width", "height", "size")
-    hold(::isFlag, "pinned", "readOnly", "done", "gone")
+    hold(::isFlag, "pinned", "readOnly", "archived", "done", "gone")
     hold(::isTexts, "tags")
 }
 

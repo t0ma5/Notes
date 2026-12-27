@@ -51,6 +51,23 @@ test('a friend sees the shared note and nothing else', async () => {
   }
 })
 
+test('everyone has an archive of their own', async () => {
+  const { pc, phone, friend, friendVault, id, syncAll } = await group()
+  await friend.update(id, { archived: true })
+  await syncAll()
+  assert.deepEqual([pc, phone, friend].map(device => Boolean(getField(device.get(id), 'archived'))), [false, false, true])
+  // One that is shared from the archive stays there, and only here
+  const plan = pc.records('note').find(note => getField(note, 'title') === 'Private')
+  await pc.update(plan.id, { archived: true })
+  const shared = await pc.shareNote(plan.id)
+  await friend.joinShare(pc.shareKey(shared))
+  await syncAll()
+  assert.deepEqual([pc, phone, friend].map(device => Boolean(getField(device.get(shared), 'archived'))), [true, true, false])
+  // Adding it again brings it back
+  await friend.joinShare(pc.shareKey(id))
+  assert.equal(getField(friend.get(id), 'archived'), false)
+})
+
 test('pin, tags and place are up to each person, on all their devices', async () => {
   const { pc, phone, friend, id, syncAll } = await group()
   assert.deepEqual([getField(pc.get(id), 'pinned'), getField(pc.get(id), 'tags')], [true, ['home']])

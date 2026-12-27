@@ -45,8 +45,10 @@ export async function saveClip(engine, { title, address, quote }) {
   if (!known) {
     return (await engine.addNote('text', { title, body: [address, quote].filter(Boolean).join('\n\n'), tags: [SAVED] })).id
   }
-  if (quote && !bodyOf(known).includes(quote)) {
-    await engine.update(known.id, { body: `${bodyOf(known).trimEnd()}\n\n${quote}` })
-  }
+  await engine.update(known.id, {
+    ...(quote && !bodyOf(known).includes(quote) ? { body: `${bodyOf(known).trimEnd()}\n\n${quote}` } : {}),
+    // It is of use again
+    ...(getField(known, 'archived') ? { archived: false } : {})
+  })
   return known.id
 }

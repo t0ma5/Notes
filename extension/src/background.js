@@ -2,6 +2,7 @@
 import { deriveKeys, PAIRING, readCode } from '../shared/crypto.js'
 import { syncWithImages } from '../shared/images.js'
 import { clipToNote, saveClip } from './clip.js'
+import { suggestions, toOpen } from './omnibox.js'
 import { readImage, readPage } from './page.js'
 import { prepareImage } from './prepare.js'
 import { getMeta, openNotes, setMeta } from './storage.js'
@@ -227,6 +228,29 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'save' && /^https?:/.test(tab?.url)) {
     saveAndShow({ pageUrl: tab.url }, tab)
   }
+})
+
+// Searching in the address bar
+
+chrome.omnibox.setDefaultSuggestion({ description: 'Search the notes for <match>%s</match>' })
+
+let reading = Promise.resolve()
+chrome.omnibox.onInputStarted.addListener(() => {
+  // During a sync it has read the notes just now
+  reading = notes.then(engine => running > 0 ? null : inTurn(() => engine.load())).catch(() => {})
+})
+
+chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+  const engine = await notes
+  await reading
+  suggest(suggestions(engine, text))
+})
+
+chrome.omnibox.onInputEntered.addListener(async (text, place) => {
+  // Not in the address: that would stay in the history of the browser
+  await setMeta('start', toOpen(await notes, text))
+  const url = chrome.runtime.getURL('app.html?start')
+  await (place === 'currentTab' ? chrome.tabs.update({ url }) : chrome.tabs.create({ url, active: place !== 'newBackgroundTab' }))
 })
 
 // What was still waiting when the browser was closed
