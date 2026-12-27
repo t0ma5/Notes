@@ -513,7 +513,7 @@ try {
   await kept.run("button('Two').click(); await wait(100); button('Pin', $('#editor')).click(); type($('#editor .add'), 'TW'); await wait(100)")
   await kept.picture('bring-back')
   assert.deepEqual(await kept.run(`const offered = $('#editor .offered').textContent; $('#editor .offered button').click(); await wait(300)
-    return [offered, $('#editor .add').value, document.activeElement.className, [...document.querySelectorAll('#editor .row')].map(row => $('input', row).checked), $('#editor .offered').hidden]`), ['twoBring back', '', 'add', [false, false], true])
+    return [offered, $('#editor .add').value, document.activeElement.className, [...document.querySelectorAll('#editor .row')].map(row => $('input', row).checked), $('#editor .offered').childElementCount === 0]`), ['twoBring back', '', 'add', [false, false], true])
   assert.deepEqual(await kept.run(`[...document.querySelectorAll('#editor .row')].find(row => $('textarea', row).value === 'one').querySelector('input').click(); await wait(200); button('Back').click(); await wait(200)
     const note = () => [...document.querySelectorAll('.note')].find(note => $('h2 button', note).textContent === 'Two'); const field = () => $('.add', note()); field().focus(); type(field(), 'on'); await wait(100)
     const offered = $('.offered', note()).textContent; $('.offered button', note()).click(); await wait(300)

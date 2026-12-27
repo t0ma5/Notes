@@ -89,6 +89,8 @@ private val LineStart = Regex("""^[#>\-*\s]+""")
 @Composable
 fun ListScreen(
     notes: Notes,
+    place: Place,
+    onPlace: (Place) -> Unit,
     listState: LazyListState,
     messages: Messages,
     files: BackupFiles,
@@ -104,7 +106,6 @@ fun ListScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    var place by rememberSaveable { mutableStateOf(Place.LIST) }
     val inBin = place == Place.BIN
     val inArchive = place == Place.ARCHIVE
     val inList = place == Place.LIST
@@ -118,7 +119,7 @@ fun ListScreen(
     val tag = tags.find { it.equals(chosenTag, ignoreCase = true) }?.takeIf { inList }
     LaunchedEffect(startSearch) {
         if (startSearch) {
-            place = Place.LIST
+            onPlace(Place.LIST)
             selected = null
             askTags = false
             words = ""
@@ -140,7 +141,7 @@ fun ListScreen(
     val chosen = selected?.filter { it in shown }
 
     BackHandler(!inList || words != null || selected != null) {
-        if (selected != null) selected = null else if (words != null) words = null else place = Place.LIST
+        if (selected != null) selected = null else if (words != null) words = null else onPlace(Place.LIST)
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -186,7 +187,7 @@ fun ListScreen(
                 IconAction(R.drawable.ic_close, stringResource(R.string.close_search), { words = null })
             } else {
                 if (!inList) {
-                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { place = Place.LIST }, Modifier.padding(start = 6.dp))
+                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { onPlace(Place.LIST) }, Modifier.padding(start = 6.dp))
                 }
                 Caps(
                     stringResource(if (inBin) R.string.bin else if (inArchive) R.string.archive else R.string.notes),
@@ -211,8 +212,8 @@ fun ListScreen(
                     } else {
                         listOfNotNull(
                             Choice(R.string.select_notes) { selected = emptyList() }.takeIf { ids.size > 1 },
-                            Choice(R.string.archive) { place = Place.ARCHIVE },
-                            Choice(R.string.bin) { place = Place.BIN },
+                            Choice(R.string.archive) { onPlace(Place.ARCHIVE) },
+                            Choice(R.string.bin) { onPlace(Place.BIN) },
                             Choice(R.string.add_shared, action = onAddShared),
                             Choice(R.string.settings, action = onSettings),
                         )
@@ -250,7 +251,7 @@ fun ListScreen(
                 Column((if (reorder.dragged == id) moved else moved.animateItem()).fillMaxWidth()) {
                     HorizontalDivider(Modifier.padding(horizontal = SidePadding), color = MaterialTheme.colorScheme.outlineVariant)
                     if (inBin) {
-                        BinEntry(notes, note, searched, { notes.update(id, "trashed" to 0) }, { toDelete = listOf(id) })
+                        BinEntry(notes, note, searched, { notes.update(id, "trashed" to 0, "archived" to false) }, { toDelete = listOf(id) })
                     } else {
                         // Moving among notes that a search or a tag hides would put it in unexpected places
                         val canMove = inList && tag == null && words.isNullOrBlank() && chosen == null
@@ -494,7 +495,7 @@ fun AddField(notes: Notes, noteId: String, modifier: Modifier = Modifier, text: 
                 Modifier.fillMaxWidth().clickable(role = Role.Button) {
                     notes.update(row.id, "done" to false)
                     change("")
-                }.heightIn(min = 48.dp),
+                }.semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp),
                 Arrangement.spacedBy(16.dp),
                 Alignment.CenterVertically,
             ) {

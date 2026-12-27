@@ -167,7 +167,7 @@ export async function showVersions(engine, id, onRestored) {
 
 // what: only the weekly ones have it. By that they are told from those that were saved by hand, which are never deleted.
 const fileName = (what = '') => `notes-${what}${new Date().toLocaleDateString('sv')}.notesync`
-const WEEKLY = /[\\/]Notes[\\/]notes-weekly-\d{4}-\d\d-\d\d\.notesync$/
+const WEEKLY = /[\\/]Notes[\\/]notes-weekly-\d{4}-\d\d-\d\d(?: \(\d+\))?\.notesync$/
 
 export async function saveMarkdown(engine) {
   const url = URL.createObjectURL(makeZip(await makeMarkdownFiles(engine)))
@@ -209,32 +209,30 @@ export async function backupIfDue(engine) {
     })
   })
   const url = await backupUrl(engine)
-  const started = downloads.download({ url, filename: `Notes/${fileName('weekly-')}`, conflictAction: 'overwrite', saveAs: false })
+  // Never over a file that is there: it may be from another profile of the browser
+  const started = downloads.download({ url, filename: `Notes/${fileName('weekly-')}`, conflictAction: 'uniquify', saveAs: false })
   try {
-    await started
+    const saved = await started
     if (await done) {
       await setMeta('lastBackup', Date.now())
-      await deleteOldBackups(downloads)
+      await deleteOldBackups(downloads, saved)
     }
   } catch {
     // Not allowed or no space. It tries again the next time.
   }
 }
 
-// Only what this extension saved itself, as far as the list of downloads in the browser still has it
-async function deleteOldBackups(downloads) {
+// Only what this extension saved itself, as far as the list of downloads in the browser still has it. saved: the one from
+// just now, which stays even when the clock says that others are newer.
+async function deleteOldBackups(downloads, saved) {
   const found = await downloads.search({ filenameRegex: 'notes-weekly-', state: 'complete', orderBy: ['-startTime'], limit: 0 })
-  const mine = found.filter(({ byExtensionId, exists, filename }) => byExtensionId === chrome.runtime.id && exists && WEEKLY.test(filename))
-  // Two from one day are one file
-  const kept = new Set([...new Set(mine.map(({ filename }) => filename))].slice(0, KEPT_BACKUPS))
-  for (const { id, filename } of mine) {
-    if (!kept.has(filename)) {
-      try {
-        await downloads.removeFile(id)
-        await downloads.erase({ id })
-      } catch {
-        // Moved or deleted by hand
-      }
+  const others = found.filter(({ id, byExtensionId, exists, filename }) => id !== saved && byExtensionId === chrome.runtime.id && exists && WEEKLY.test(filename))
+  for (const { id } of others.slice(KEPT_BACKUPS - 1)) {
+    try {
+      await downloads.removeFile(id)
+      await downloads.erase({ id })
+    } catch {
+      // Moved or deleted by hand
     }
   }
 }

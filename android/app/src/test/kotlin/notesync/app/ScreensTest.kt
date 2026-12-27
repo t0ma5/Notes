@@ -597,6 +597,17 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Unarchive").performClick()
         rule.onNodeWithText("The archive is empty").assertIsDisplayed()
+        // Something that comes from outside of the app leads to the list
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, Intent(app, MainActivity::class.java).putExtra(OPEN_NOTE, trip)) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("The archive is empty").assertDoesNotExist()
+        // What was archived and then deleted comes back to the list, not to where nobody sees it
+        rule.runOnIdle { notes.update(trip, "archived" to true, "trashed" to 1L) }
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Bin").performClick()
+        rule.onNodeWithText("Restore").performClick()
+        rule.runOnIdle { assertTrue(notes.list().any { it.id == trip }) }
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Work").assertIsDisplayed()
     }

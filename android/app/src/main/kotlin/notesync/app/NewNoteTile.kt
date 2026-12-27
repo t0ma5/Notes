@@ -49,22 +49,21 @@ class NewNoteTile : TileService() {
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 val canAskForTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-// Android shows its own question. onAnswer gets a text to show, or null when nothing has to be said.
+// Android shows its own question, but no longer after some times No. onAnswer gets a text to show.
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-fun askForTile(context: Context, onAnswer: (Int?) -> Unit) {
+fun askForTile(context: Context, onAnswer: (Int) -> Unit) {
     val answer = { result: Int ->
         onAnswer(
             when (result) {
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.tile_added
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.tile_there
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
-                else -> R.string.tile_failed
+                else -> R.string.tile_not_added
             }
         )
     }
     val manager = context.getSystemService(StatusBarManager::class.java)
     if (manager == null) {
-        onAnswer(R.string.tile_failed)
+        onAnswer(R.string.tile_not_added)
         return
     }
     manager.requestAddTileService(

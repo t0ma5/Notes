@@ -247,8 +247,10 @@ chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
 })
 
 chrome.omnibox.onInputEntered.addListener(async (text, place) => {
+  const engine = await notes
+  await reading
   // Not in the address: that would stay in the history of the browser
-  await setMeta('start', toOpen(await notes, text))
+  await setMeta('start', toOpen(engine, text))
   const url = chrome.runtime.getURL('app.html?start')
   await (place === 'currentTab' ? chrome.tabs.update({ url }) : chrome.tabs.create({ url, active: place !== 'newBackgroundTab' }))
 })

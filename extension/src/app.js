@@ -422,7 +422,6 @@ function offerDone(id, field, place) {
     return
   }
   place.dataset.looks = looks
-  place.hidden = found.length === 0
   place.replaceChildren(...found.map(row => h('li', {}, h('button', {
     type: 'button',
     'aria-label': `Bring back ${textOf(row)}`,
@@ -492,7 +491,7 @@ function pinnedContent(note) {
     content.querySelectorAll('input, button').forEach(control => { control.disabled = true })
     return content
   }
-  const offered = h('ul', { className: 'offered' })
+  const offered = h('ul', { className: 'offered', 'aria-live': 'polite' })
   const field = h('input', {
     className: 'add',
     placeholder: 'Add',
@@ -554,7 +553,7 @@ function buildEntry(note) {
     info && h('span', { className: 'note-info' }, info)),
   words.length > 0 ? hits(note, words) : !showBin && !showArchive && !selected && isPinned(note) && pinnedContent(note),
   showBin && h('div', { className: 'actions' },
-    h('button', { type: 'button', className: 'text-button', onclick: () => change(note.id, { trashed: 0 }) }, 'Restore'),
+    h('button', { type: 'button', className: 'text-button', onclick: () => change(note.id, { trashed: 0, archived: false }) }, 'Restore'),
     h('button', { type: 'button', className: 'text-button danger', onclick: () => deleteForGood([note]) }, 'Delete')))
 }
 
@@ -736,7 +735,7 @@ function openEditor(id, isNew = false) {
       },
       onpaste: pasteRows(id)
     })
-    open.offered = h('ul', { className: 'offered' })
+    open.offered = h('ul', { className: 'offered', 'aria-live': 'polite' })
     for (const rows of [open.list, open.doneList]) {
       makeSortable(rows, { handle: '.handle', onMove: (row, target, after) => isReadOnly(id) ? null : moveTo(rowsOf(id), row, target, after) })
     }

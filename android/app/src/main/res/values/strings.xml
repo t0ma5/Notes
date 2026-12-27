@@ -262,7 +262,7 @@
     <string name="tile_note">Where you turn on Wi-Fi or the flashlight. It works from any app.</string>
     <string name="tile_added">The button is in the quick settings</string>
     <string name="tile_there">The button is there already</string>
-    <string name="tile_failed">This phone does not add it from here. Edit the quick settings and look for “New note”.</string>
+    <string name="tile_not_added">Not added. You can also edit the quick settings and look for “New note”.</string>
     <string name="security">Security</string>
     <string name="backup">Backup</string>
     <string name="sync_none">Not connected. The notes are only on this phone.</string>

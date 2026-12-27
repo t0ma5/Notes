@@ -132,6 +132,8 @@ fun NotesScreens(
     onStarted: () -> Unit = {},
     onLight: (Boolean) -> Unit,
 ) {
+    // Kept here, so that a note from the archive leads back to it. What comes from outside of the app leads to the list.
+    var place by rememberSaveable { mutableStateOf(Place.LIST) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var isNew by rememberSaveable { mutableStateOf(false) }
     var showSync by rememberSaveable { mutableStateOf(false) }
@@ -164,6 +166,7 @@ fun NotesScreens(
                 if (id != null && id != openId) {
                     finishNote.value()
                     isNew = false
+                    place = Place.LIST
                     cameFrom = emptyList()
                     openId = id
                 }
@@ -180,6 +183,7 @@ fun NotesScreens(
                 addShared = false
                 shareId = null
                 startSearch = start == SEARCH
+                place = Place.LIST
                 isNew = start in listOf(TEXT, CHECKLIST)
                 openId = if (isNew) notes.addNote(start, null) else null
                 onStarted()
@@ -200,6 +204,7 @@ fun NotesScreens(
                         // Unless something else was opened meanwhile
                         if (openId == before) {
                             isNew = false
+                            place = Place.LIST
                             openId = it
                         }
                     }
@@ -236,7 +241,7 @@ fun NotesScreens(
                     if (showSettings) {
                         SettingsPage(sync, files, messages, light, onLight, { showSync = true }, { showPeople = true }.takeIf { sync.isLinked && sync.status.admin }, { showSettings = false })
                     } else {
-                        ListScreen(notes, listState, messages, files, pasteNew, stateOf(sync), { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
+                        ListScreen(notes, place, { place = it }, listState, messages, files, pasteNew, stateOf(sync), { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
                             openId = id
                             isNew = new
                         }
@@ -284,6 +289,7 @@ fun NotesScreens(
                         if (target != null && target != openId && openId == before) {
                             finishNote.value()
                             isNew = false
+                            place = Place.LIST
                             openId = target
                         }
                     }

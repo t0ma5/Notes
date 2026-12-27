@@ -18,7 +18,7 @@ export function namedNotes(engine) {
     for (let i = 2; named.has(name); i++) {
       name = `${plain} (${i})`
     }
-    named.set(name, { id: note.id, plain, lines: [...(getField(note, 'body') ?? '').split('\n'), ...lines, ...(getField(note, 'tags') ?? []).map(tag => `#${tag}`)] })
+    named.set(name, { id: note.id, plain, lines: [getField(note, 'title') ?? '', ...(getField(note, 'body') ?? '').split('\n'), ...lines, ...(getField(note, 'tags') ?? []).map(tag => `#${tag}`)] })
   }
   return named
 }

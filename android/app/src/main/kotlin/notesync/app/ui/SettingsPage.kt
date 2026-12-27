@@ -94,7 +94,7 @@ fun SettingsPage(
                 val resources = LocalResources.current
                 Group(R.string.quick_settings)
                 Press(stringResource(R.string.tile), stringResource(R.string.tile_note)) {
-                    askForTile(context) { text -> if (text != null) messages.show(resources.getString(text)) }
+                    askForTile(context) { messages.show(resources.getString(it)) }
                 }
             }
 

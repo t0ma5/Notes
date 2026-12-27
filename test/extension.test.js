@@ -604,6 +604,11 @@ test('notes in the address bar', async () => {
   ])
   assert.deepEqual(suggestions(pc, 'milk farm').map(({ content, description }) => [content, description]), [['Milk', '<match>Milk</match> <dim>the one from the <match>farm</match></dim>']])
   assert.deepEqual([suggestions(pc, ' '), suggestions(pc, 'nothing')], [[], []])
+  // Also what is beyond the part of a title that is shown
+  const long = await add({ title: `${'x'.repeat(90)} zebra` })
+  const [zebra] = suggestions(pc, 'zebra')
+  assert.deepEqual(toOpen(pc, zebra.content), { note: long })
+  await pc.update(long, { trashed: 1 })
   // Nothing that the browser would refuse as XML
   const [{ content, description }] = suggestions(pc, 'b<')
   assert.ok(content.isWellFormed() && description.isWellFormed() && !/\p{Cc}/u.test(description) && description.includes('&#60;'), description)

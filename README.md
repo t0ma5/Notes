@@ -119,10 +119,10 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   whole page when nothing is marked. Settings → Keyboard shortcuts changes them. In the list, Alt+Up and Alt+Down move the note
   that has the focus, and in a checklist the row.
 - **Search from the address bar** (browser): type `n`, a space, and words from a note. Up to 5 notes show up below; choose one
-  to open it, or press Enter to see everything that was found. What you typed doesn't get into the address of the page.
+  to open it, or press Enter to see everything that was found. The whole title and Enter opens that note. What you typed doesn't get into the address of the page.
 - **Several notes at once:** menu → Select notes, or a click with Ctrl in the browser. Then pin them, add tags, archive or delete them.
 - **Archive:** note menu → Archive, for notes you are done with but want to keep. They leave the list, and the search still
-  finds them. Menu → Archive shows them all, and Unarchive brings one back. They sync like the others, and links and
+  finds them. Menu → Archive shows them all, and Unarchive brings one back, as does restoring it from the bin. They sync like the others, and links and
   reminders go on. In a shared note it is up to each person.
 - **Done rows come back:** type the beginning of a row that is ticked already, such as `mi` for `Milk`, and press Bring back
   below the field. Enter still adds what you typed.
@@ -159,7 +159,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   installed by itself.
 - **Weekly backup:** a file in the folder for downloads, under `Notes`. It can be turned off in Settings. It runs
   when the notes are opened, and needs Android 10 or later on the phone. The last 8 are kept
-  and older ones deleted. That is only for files called `notes-weekly-<date>.notesync`: backups you save yourself stay, and
+  and older ones deleted, as far as the app or the browser still knows that it saved them: not after installing again, or
+  after clearing the list of downloads. That is only for files called `notes-weekly-<date>.notesync`: backups you save yourself stay, and
   so do those from version 0.1.67 and before.
 
 ## Android widget

@@ -156,6 +156,7 @@ mark { background: none; color: var(--text); font-weight: 500; }
 .add:focus { outline: 0; }
 
 .offered { margin: 0 0 6px; padding: 0; list-style: none; }
+.offered:empty { margin: 0; }
 .offered button { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 5px 0; color: var(--muted); text-align: start; }
 .offered button:hover, .offered button:focus-visible { color: var(--text); }
 .offered span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
