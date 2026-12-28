@@ -11,7 +11,7 @@ the free plan (see [Deploy the server](#deploy-the-server)), or a pairing code f
 
 | Folder | What |
 |---|---|
-| `extension/` | The toolbar window for Brave and Chrome (also opens as a tab), plain JavaScript without a build step |
+| `extension/` | The extension for Brave and Chrome (small window, tab or sidebar), plain JavaScript without a build step |
 | `extension/shared/` | Encryption, merging and the sync engine, used by the extension and the tests |
 | `android/` | The Android app, in Compose. Built on GitHub (Actions → Android), never needs a local build |
 | `worker/` | The Cloudflare Worker. A Durable Object keeps the encrypted records in its own SQLite database |
@@ -119,9 +119,11 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   Android, share text, a link or an image from any app to Notes and choose a note, or a new one. Nothing is read from
   a page before you choose Save there or press the keys for it. Marked text keeps its links, headings and lists. On the phone, marked text can also
   be saved from the menu that Android shows for it → Notes.
-- **Beside the page** (browser): menu → Open beside the page, or Alt+B. The toolbar window closes with every click outside of
-  it; the notes in the side panel stay.
-- **Keys** (browser): Alt+N opens the notes on any page, Alt+B shows them beside it, and Alt+S saves the marked text, or the
+- **What the icon opens** (browser): Settings → Look → The icon opens. The small window is there at first, and closes with
+  every click outside of it. A tab stays open, and the icon goes back to it instead of opening a second one. The sidebar stays
+  next to the page, and another click on the icon closes it. Every browser keeps its own choice.
+- **Sidebar** (browser): Alt+B opens it whatever the icon does, and so does the menu of the small window → Open in the sidebar.
+- **Keys** (browser): Alt+N does the same as a click on the icon, Alt+B shows the notes in the sidebar, and Alt+S saves the marked text, or the
   whole page when nothing is marked. Settings → Keyboard shortcuts changes them. In the list, Alt+Up and Alt+Down move the note
   that has the focus, and in a checklist the row.
 - **Search from the address bar** (browser): type `n`, a space, and words from a note. Up to 5 notes show up below; choose one

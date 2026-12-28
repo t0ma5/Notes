@@ -1278,12 +1278,12 @@ function mainMenu() {
           })]
         ]),
     isPopup && null,
-    isPopup && ['Open beside the page', async () => {
+    isPopup && ['Open in the sidebar', async () => {
       try {
         await chrome.sidePanel.open({ windowId })
         window.close()
       } catch {
-        showMessage('This browser has no side panel')
+        showMessage('This browser has no sidebar')
       }
     }],
     isPopup && ['Open in a tab', () => openTab()]

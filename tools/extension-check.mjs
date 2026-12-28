@@ -586,14 +586,43 @@ try {
   assert.equal(await a.runInBackground("(async () => { chrome.omnibox.onInputStarted.dispatch(); chrome.omnibox.onInputEntered.dispatch('two', 'newForegroundTab'); await new Promise(resolve => setTimeout(resolve, 1500)); return (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).map(({ documentUrl }) => ({ name: documentUrl, shortcut: '' })) })()").then(list => list.some(([url]) => url.endsWith('app.html'))), true)
   console.log('the archive, done rows that come back, notes from the address bar')
 
-  // Beside the page: the panel shows the same page as a tab
+  // The sidebar shows the same page as a tab
   assert.equal(await a.runInBackground("chrome.sidePanel.getOptions({}).then(({ path }) => [{ name: 'path', shortcut: path }])").then(([[, path]]) => path.endsWith('app.html')), true)
   const small = await a.open('?popup')
   const pagesBefore = await a.countPages()
   // Here it is a tab, the only one of its window, so closing it would take the panel along
-  await small.run("window.close = () => {}; button('Menu').click(); await wait(150); button('Open beside the page', $('.menu')).click()")
+  await small.run("window.close = () => {}; button('Menu').click(); await wait(150); button('Open in the sidebar', $('.menu')).click()")
   await wait(1500)
-  assert.ok(await a.countPages() > pagesBefore, 'The side panel did not open')
+  assert.ok(await a.countPages() > pagesBefore, 'The sidebar did not open')
+  // What the icon opens. The click itself can't be made here, only what the browser does after it.
+  const setup = async () => (await a.runInBackground("Promise.all([chrome.action.getPopup({}), chrome.sidePanel.getPanelBehavior()]).then(([popup, { openPanelOnActionClick }]) => [{ name: popup.split('/').at(-1), shortcut: openPanelOnActionClick }])"))[0]
+  const chosen = await a.open()
+  assert.deepEqual(await setup(), ['app.html?popup', false])
+  const choose = name => chosen.run(`if (!$('#settings').open) { button('Menu').click(); await wait(100); button('Settings', $('.menu')).click(); await until(() => $('#settings').open) }
+    button('${name}', $('.setting-choice')).click(); await wait(300); return [...document.querySelectorAll('.setting-choice [aria-pressed=true]')].map(b => b.textContent)`)
+  assert.deepEqual([await choose('Sidebar'), await setup()], [['Sidebar'], ['', true]])
+  assert.deepEqual([await choose('Tab'), await setup()], [['Tab'], ['', false]])
+  await chosen.picture('icon-opens')
+  const pressIcon = "chrome.windows.getLastFocused().then(({ id }) => chrome.action.onClicked.dispatch({ windowId: id }))"
+  const tabsNow = () => a.runInBackground("chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then(list => list.filter(({ documentUrl }) => documentUrl.endsWith('app.html')).map(({ tabId }) => ({ name: tabId, shortcut: '' })))")
+  const openTabs = await tabsNow()
+  await a.runInBackground(pressIcon)
+  await wait(700)
+  // One is open, so there is no second
+  assert.deepEqual(await tabsNow(), openTabs)
+  // Without any, one click or two make one
+  await a.runInBackground("chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then(list => chrome.tabs.create({ url: 'about:blank' }).then(() => chrome.tabs.remove(list.map(({ tabId }) => tabId))))")
+  await wait(500)
+  await a.runInBackground(pressIcon)
+  await a.runInBackground(pressIcon)
+  await wait(1200)
+  assert.equal((await tabsNow()).length, 1)
+  const back = await a.open()
+  assert.equal(await back.run(`button('Menu').click(); await wait(100); button('Settings', $('.menu')).click(); await until(() => $('#settings').open); const kept = $('.setting-choice [aria-pressed=true]').textContent
+    button('Small window', $('.setting-choice')).click(); await wait(300); return kept`), 'Tab')
+  assert.deepEqual(await setup(), ['app.html?popup', false])
+  await back.close()
+  console.log('the icon opens a small window, a tab that is used again, or the sidebar')
   console.log('several notes at once, rows to another list, notes moved with the keys, About')
 
   // The weekly backup ran when the window was opened with notes in it, not again after that

@@ -1,6 +1,8 @@
 // What is set once and then left alone, over the whole window
 import { h, iconButton, showMessage } from './dom.js'
 import { backupIfDue, isBackupOn, saveBackup, saveMarkdown, setBackupOn } from './extras.js'
+import { hasSidebar, opensNow } from './opens.js'
+import { getMeta, setMeta, tellBackground } from './storage.js'
 import { isAdmin, showPeople, syncText } from './sync.js'
 import { isNewer, versionIn } from './version.js'
 
@@ -34,6 +36,20 @@ function toggle(name, note, isOn, onChange) {
     }
   }, label(name, note), h('span', { className: 'switch' }))
   return button
+}
+
+// One of a few. options: [value, name]
+function choose(name, note, options, chosen, onChange) {
+  const buttons = options.map(([value, text]) => h('button', {
+    type: 'button',
+    className: 'chip',
+    'aria-pressed': String(value === chosen),
+    onclick: ({ currentTarget }) => {
+      buttons.forEach(button => button.setAttribute('aria-pressed', String(button === currentTarget)))
+      onChange(value)
+    }
+  }, text))
+  return h('div', { className: 'setting-choice', role: 'group', 'aria-label': name }, label(name, note), h('div', { className: 'choices' }, ...buttons))
 }
 
 function githubMark() {
@@ -81,7 +97,7 @@ function updates() {
 
 // openSync: also in the toolbar window, where a new connection needs a tab
 export async function showSettings({ engine, isLinked, openSync, chooseBackup }) {
-  const backupOn = await isBackupOn()
+  const [backupOn, opens] = await Promise.all([isBackupOn(), getMeta('opens')])
   const sync = press('Sync', '', openSync)
   const people = press('People', 'Who else may sync on your server', () => showPeople(engine))
   const save = press('Save backup', '', async () => {
@@ -112,6 +128,11 @@ export async function showSettings({ engine, isLinked, openSync, chooseBackup })
         document.documentElement.dataset.theme = on ? 'light' : 'dark'
         localStorage.setItem('theme', on ? 'light' : 'dark')
       }),
+      choose('The icon opens', 'In the toolbar, and with Alt+N. The small window closes when you click outside of it.',
+        [['window', 'Small window'], ['tab', 'Tab'], ...(hasSidebar ? [['sidebar', 'Sidebar']] : [])], opensNow(opens), async value => {
+          await setMeta('opens', value)
+          tellBackground('opens')
+        }),
       group('Backup'),
       toggle('Weekly backup', 'Once a week in your downloads, in “Notes”. The last 8 are kept.', backupOn, async on => {
         await setBackupOn(on)

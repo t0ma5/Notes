@@ -5,6 +5,7 @@ import { isOld, retryWait, WAIT_AFTER_CHANGE } from '../shared/timing.js'
 import { dueIn, showDue } from './badge.js'
 import { clipToNote, saveClip } from './clip.js'
 import { suggestions, toOpen } from './omnibox.js'
+import { openTab, setOpens } from './opens.js'
 import { readImage, readPage } from './page.js'
 import { prepareImage } from './prepare.js'
 import { getMeta, openNotes, setMeta } from './storage.js'
@@ -314,6 +315,16 @@ chrome.commands.onCommand.addListener((command, tab) => {
   }
 })
 
+// What the icon opens, chosen in the settings. Set at every start, because the browser may have forgotten it.
+let setting = Promise.resolve()
+const readOpens = () => {
+  setting = setting.then(async () => setOpens(await getMeta('opens'))).catch(() => {})
+}
+readOpens()
+
+// Only without a small window and a sidebar
+chrome.action.onClicked.addListener(openTab)
+
 // Searching in the address bar
 
 chrome.omnibox.setDefaultSuggestion({ description: 'Search the notes for <match>%s</match>' })
@@ -346,6 +357,10 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message === 'changed') {
     changedAt = Date.now()
     syncLater()
+    return false
+  }
+  if (message === 'opens') {
+    readOpens()
     return false
   }
   if (message === 'back') {
