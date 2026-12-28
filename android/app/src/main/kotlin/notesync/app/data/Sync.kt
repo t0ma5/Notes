@@ -40,12 +40,14 @@ private const val MAX_ROUNDS = 200
 private const val MAX_SHARES = 40
 
 // When to sync, as in extension/shared/timing.js. Every sync counts for the daily limit of the server, so there is none
-// that only looks for news again and again.
+// that only looks for news again and again while the app is open. Only the widget does so, every 30 minutes.
 private const val MINUTE = 60_000L
 // Several edits in a row go out together
 private const val WAIT_AFTER_CHANGE = 10_000L
 // Coming back within this time after a sync doesn't start another one
 private const val FRESH = MINUTE
+// Without a connection it is worth another try sooner
+private const val FRESH_OFFLINE = 5_000L
 // What could not be sent is tried again after the first, then the second, and from then on the last
 private val RETRIES = listOf(MINUTE, 5 * MINUTE, 15 * MINUTE)
 
@@ -64,10 +66,13 @@ enum class Problem { OFFLINE, REFUSED, UNREADABLE, TOO_LONG, SHARE_REFUSED }
 
 enum class Joined { ADDED, NOT_YET, INCOMPLETE, PAIRING_CODE, OTHER_SERVER }
 
-// admin: may add and remove people, as the server says
-data class SyncStatus(val time: Long? = null, val problem: Problem? = null, val admin: Boolean = false) {
-    // time = when one worked last. A clock that was set back must not stop it.
-    fun isOld(now: Long): Boolean = problem == Problem.OFFLINE || time == null || now - time !in 0 until FRESH
+// time: when a sync worked last. tried: when the last one was, also when it failed. admin: may add and remove people, as the server says
+data class SyncStatus(val time: Long? = null, val problem: Problem? = null, val admin: Boolean = false, val tried: Long? = null) {
+    // A clock that was set back must not stop it
+    fun isOld(now: Long): Boolean {
+        val last = tried ?: time ?: return true
+        return now - last !in 0 until if (problem == Problem.OFFLINE) FRESH_OFFLINE else FRESH
+    }
 }
 
 class RefusedException : IOException("The server refused the code")
@@ -154,6 +159,9 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
     var status by mutableStateOf(store.status)
         private set
 
+    // Since the button in the top bar was pressed. Here, so that it goes on when the phone is turned.
+    var isPressed by mutableStateOf(false)
+
     private val turn = Mutex()
     private var waiting: Job? = null
     private var moreImages: Job? = null
@@ -181,8 +189,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             waiting?.cancel()
             waiting = scope.launch {
                 delay(WAIT_AFTER_CHANGE)
-                // Not to be cancelled by the next change once it runs
-                scope.launch { sync() }
+                // Not to be cancelled by the next change once it runs. Nothing to send: for example a new note that was closed empty.
+                scope.launch { sync { hasUnsent() } }
             }
         }
     }
@@ -276,7 +284,7 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
     }
 
     // isNeeded: asked when its turn comes, because one before it may have done it already
-    suspend fun sync(isNeeded: (SyncStatus) -> Boolean = { true }): Unit = turn.withLock {
+    suspend fun sync(isNeeded: suspend (SyncStatus) -> Boolean = { true }): Unit = turn.withLock {
         val pairing = pairing() ?: return@withLock
         if (!isNeeded(status)) {
             return@withLock
@@ -320,7 +328,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         }
         planRetry(if (problem == Problem.OFFLINE) hasUnsent() else problem != Problem.REFUSED && result.imagesWaiting)
         val failed = problem == Problem.OFFLINE || problem == Problem.REFUSED
-        show(if (failed) status.copy(problem = problem) else SyncStatus(System.currentTimeMillis(), problem, result.admin))
+        val now = System.currentTimeMillis()
+        show(if (failed) status.copy(problem = problem, tried = now) else SyncStatus(now, problem, result.admin, now))
     }
 
     private suspend fun hasUnsent() = notes.unsent().isNotEmpty() || unsentImages().isNotEmpty()
@@ -337,7 +346,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             retry = scope.launch {
                 delay(RETRIES[retries.coerceAtMost(RETRIES.lastIndex)])
                 retries++
-                scope.launch { sync() }
+                // 0 again when one before it sent everything
+                scope.launch { sync { retries > 0 } }
             }
         }
     }

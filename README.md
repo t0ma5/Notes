@@ -60,12 +60,14 @@ Extension  ──┘                               └─ one object with the li
 - **Storage** (`worker/src/store.js`): Durable Objects, each with a SQLite database of its own. No D1, KV or R2. A record
   is a number, an id and encrypted data, and images are encrypted files next to them; the server can't read the notes, because the key is only in the pairing code.
 - **Syncing**: a device sends its changes and gets what is new since its last visit, all in one request. Merging
-  happens on the devices, so they work without the server too. To save requests nothing asks for news again and again. It syncs:
+  happens on the devices, so they work without the server too. To save requests an open app doesn't ask for news again and again. It syncs:
   - when the app or a window of the extension is opened
   - 10 seconds after the last change, so several edits go out together. The Android app sends them at once when it is left.
   - when you come back to it and the last sync was over a minute ago, or had failed
   - when you press the sync button, left of the `+`
-  - after 1, 5 and then every 15 minutes, as long as something could not be sent
+  - after 1, 5 and then every 15 minutes, as long as something could not be sent. Android may stop the app before that;
+    then it goes out when the app is opened.
+  - every 30 minutes with a widget on the home screen, about 48 requests a day
 - **Cost**: fits the free plan. A sync is one Worker request plus one for each object it needs. An image is one request to
   send, and one for each device that gets it. The free plan stores 5 GB, thousands of images.
 - **Firewall**: a rule on the domain should block every path that doesn't start with `/v1/`. Scanners then don't use up

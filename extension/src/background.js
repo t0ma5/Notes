@@ -61,7 +61,7 @@ let timer
 let changedAt = 0
 function syncLater() {
   clearTimeout(timer)
-  timer = setTimeout(sync, WAIT_AFTER_CHANGE)
+  timer = setTimeout(sendChanges, WAIT_AFTER_CHANGE)
 }
 
 // What could not be sent goes out later, also when no window is open. The browser stops this script meanwhile, so it is
@@ -79,6 +79,8 @@ chrome.alarms.onAlarm.addListener(async () => {
   await setMeta('retries', (await getMeta('retries') ?? 0) + 1)
   await sync()
 })
+
+const hasUnsent = async engine => engine.countUnsent() > 0 || (await engine.images.unsent()).some(id => engine.get(id))
 
 async function syncOnce() {
   if (Date.now() - changedAt > TIME_TO_SAVE) {
@@ -119,12 +121,13 @@ async function syncOnce() {
     // The windows may show an image that has just arrived
     engine.channel.postMessage('changed')
     const problem = unreadable > 0 ? 'unreadable' : result.tooLong > 0 ? 'tooLong' : result.refused > 0 ? 'shareRefused' : null
-    await setMeta('status', { time: Date.now(), problem, admin: result.admin })
+    const now = Date.now()
+    await setMeta('status', { time: now, tried: now, problem, admin: result.admin })
   } catch (error) {
     const last = await getMeta('status')
-    await setMeta('status', { ...last, time: last?.time ?? null, problem: error instanceof Refused ? 'refused' : 'offline' })
+    await setMeta('status', { ...last, time: last?.time ?? null, tried: Date.now(), problem: error instanceof Refused ? 'refused' : 'offline' })
     const engine = await notes
-    isRetryNeeded = !(error instanceof Refused) && (engine.countUnsent() > 0 || (await engine.images.unsent()).some(id => engine.get(id)))
+    isRetryNeeded = !(error instanceof Refused) && await hasUnsent(engine)
   }
   await planRetry(isRetryNeeded)
   channel.postMessage('status')
@@ -164,8 +167,22 @@ function sync() {
   return queue
 }
 
-// For a window that somebody comes back to. Several can ask at once: when its turn comes, one before it may have done it.
+// These only sync when it is needed once their turn comes: one before them may have done it, and several windows can ask.
+
+// Somebody comes back to a window
 const syncIfOld = () => inTurn(async () => isOld(await getMeta('status'), Date.now()) && syncOnce())
+
+// The connection is back
+const syncIfOffline = () => inTurn(async () => (await getMeta('status'))?.problem === 'offline' && syncOnce())
+
+// Not for a new note that was closed empty, for example
+const sendChanges = () => inTurn(async () => {
+  const engine = await notes
+  if (await getMeta('link')) {
+    await engine.load()
+    await hasUnsent(engine) && await syncOnce()
+  }
+})
 
 // code: null disconnects. The notes stay here either way.
 const link = code => inTurn(async () => {
@@ -309,6 +326,10 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
   }
   if (message === 'back') {
     syncIfOld()
+    return false
+  }
+  if (message === 'online') {
+    syncIfOffline()
     return false
   }
   if (message.addPerson || message.removePerson) {

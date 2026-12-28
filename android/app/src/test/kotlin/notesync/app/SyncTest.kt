@@ -307,7 +307,7 @@ class SyncTest {
         server.failure = IOException("offline")
         phone.addText("written offline")
         phone.sync.sync()
-        assertEquals(SyncStatus(time, Problem.OFFLINE, admin = true), phone.sync.status)
+        assertEquals(SyncStatus(time, Problem.OFFLINE, admin = true), phone.sync.status.copy(tried = null))
         assertEquals(phone.sync.status, phone.link.status)
         server.failure = RefusedException()
         phone.sync.sync()
@@ -415,7 +415,8 @@ class SyncTest {
             delay(100)
         }
         assertEquals(1, server.requests - requests)
-        // Nothing asks for news again and again
+        // Nothing asks for news again and again, and an empty new note is nothing to send
+        device.notes.addNote(TEXT, null)
         delay(60 * 60_000)
         assertEquals(1, server.requests - requests)
     }
@@ -450,19 +451,22 @@ class SyncTest {
         server.failure = null
         delay(50_000)
         assertEquals(requests, server.requests)
-        while (device.notes.unsent().isNotEmpty()) {
+        while (device.sync.status.problem != null) {
             delay(1_000)
         }
         delay(60 * 60_000)
         assertEquals(1, server.requests - requests)
-        assertNull(device.sync.status.problem)
+        assertTrue(device.notes.unsent().isEmpty())
     }
 
     @Test
     fun `coming back syncs after a minute, or when the last sync failed`() {
         val now = 1_000_000L
         assertEquals(listOf(false, false, true), listOf(now, now - 59_999, now - 60_000).map { SyncStatus(it).isOld(now) })
-        assertEquals(listOf(true, false), listOf(Problem.OFFLINE, Problem.REFUSED).map { SyncStatus(now, it).isOld(now) })
+        // After one that failed the last try counts: a server that refuses is not asked at every return
+        fun failed(problem: Problem, ago: Long) = SyncStatus(0, problem, tried = now - ago).isOld(now)
+        assertEquals(listOf(true, false), listOf(5_000L, 4_999L).map { failed(Problem.OFFLINE, it) })
+        assertEquals(listOf(true, false), listOf(60_000L, 59_999L).map { failed(Problem.REFUSED, it) })
         // Never synced, and a clock that was set back
         assertTrue(SyncStatus().isOld(now) && SyncStatus(now + 5_000).isOld(now))
     }

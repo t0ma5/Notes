@@ -5,11 +5,13 @@ import { makeDevice, makeServer } from './helpers.js'
 
 test('coming back syncs after a minute, or when the last sync failed', () => {
   const now = 1_000_000
-  const isDue = (time, problem = null) => isOld({ time, problem }, now)
+  const isDue = (tried, problem = null) => isOld({ time: problem === null ? tried : 0, tried, problem }, now)
   assert.deepEqual([isDue(now), isDue(now - 59_999), isDue(now - 60_000)], [false, false, true])
-  assert.deepEqual([isDue(now, 'offline'), isDue(now, 'refused'), isDue(now, 'tooLong')], [true, false, false])
+  // After one that failed the last try counts: a server that refuses is not asked at every return
+  assert.deepEqual([isDue(now - 5000, 'offline'), isDue(now - 4999, 'offline')], [true, false])
+  assert.deepEqual([isDue(now - 60_000, 'refused'), isDue(now - 59_999, 'refused')], [true, false])
   // Never synced, and a clock that was set back
-  assert.deepEqual([isOld(undefined, now), isDue(null), isDue(now + 5000)], [true, true, true])
+  assert.deepEqual([isOld(undefined, now), isDue(null), isDue(now + 5000), isOld({ time: now - 1, problem: null }, now)], [true, true, true, false])
 })
 
 test('what could not be sent is tried again after 1, 5 and then every 15 minutes', () => {

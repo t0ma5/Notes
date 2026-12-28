@@ -17,7 +17,7 @@ async function read() {
   redraw?.()
 }
 
-// Somebody comes back to this window, or the connection does. The background script knows whether it is worth a sync.
+// Somebody comes back to this window. The background script knows whether it is worth a sync.
 const comeBack = () => link && document.visibilityState === 'visible' && tellBackground('back')
 
 // showState(text, isLinked) runs whenever the state changes. Returns a function that tells whether this browser is connected.
@@ -31,7 +31,7 @@ export async function startSync(channel, showState) {
   document.addEventListener('visibilitychange', comeBack)
   // A window beside another one is never hidden
   window.addEventListener('focus', comeBack)
-  window.addEventListener('online', comeBack)
+  window.addEventListener('online', () => link && tellBackground('online'))
   return () => Boolean(link)
 }
 

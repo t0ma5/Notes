@@ -196,16 +196,23 @@ try {
   await server.dispose()
   await pageA.run("button('Back').click(); type($('.add'), 'Eggs'); $('.add').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await wait(200); " + sync)
   assert.equal(await pageA.run("return $('#sync-state').textContent"), 'Offline')
+  await pageA.run("$('#settings').close()")
   const pressSync = "button('Sync now').click(); await wait(20); const turns = button('Sync now').ariaBusy; await until(() => button('Sync now').ariaBusy === 'false'); return [turns, $('#snackbar').textContent, $('#sync-state').textContent]"
   assert.deepEqual((await pageA.run(pressSync)).slice(1), ['The server can’t be reached. Changes wait here.', 'Offline'])
   await pageA.picture('offline')
   const minutes = () => a.runInBackground("chrome.alarms.get('retry').then(alarm => [{ name: String(alarm ? Math.ceil((alarm.scheduledTime - Date.now()) / 60_000) : 0), shortcut: '' }])")
-  console.log('alarm while a row is unsent:', JSON.stringify(await minutes()))
+  assert.equal((await minutes())[0][0], '1')
   server = await startServer([keys], join(folder, 'server'), Number(port))
-  // As when somebody comes back to the window. It was offline, so that is enough.
-  await pageA.run("window.dispatchEvent(new Event('focus')); await until(() => $('#sync-state').textContent === '')")
-  console.log('alarm after it was sent:', JSON.stringify(await minutes()))
+  await pageA.run("window.dispatchEvent(new Event('online')); await until(() => $('#sync-state').textContent === '')")
+  assert.equal((await minutes())[0][0], '0')
   assert.deepEqual((await pageA.run(pressSync)).slice(1), ['Synced', ''])
+  // Coming back: not right after a sync, but a minute later
+  const comeBack = age => pageA.run(`const db = await new Promise(resolve => { const request = indexedDB.open('notesync'); request.onsuccess = () => resolve(request.result) })
+    const read = () => new Promise(resolve => { const request = db.transaction('meta').objectStore('meta').get('status'); request.onsuccess = () => resolve(request.result) })
+    const status = await read(); const tried = Date.now() - ${age}
+    await new Promise(resolve => { const change = db.transaction('meta', 'readwrite'); change.objectStore('meta').put({ ...status, tried }, 'status'); change.oncomplete = resolve })
+    window.dispatchEvent(new Event('focus')); await wait(700); const { tried: last } = await read(); db.close(); return last > tried`)
+  assert.deepEqual([await comeBack(50_000), await comeBack(61_000)], [false, true])
   await pageA.picture('synced')
   assert.deepEqual(await pageB.run(sync + "button('Back').click(); await wait(100); return [...document.querySelectorAll('.note .text')].map(e => e.textContent)"), ['Milk', 'Eggs'])
   console.log('server away and back: shown, and nothing lost')
@@ -408,7 +415,7 @@ try {
   console.log('a pasted screenshot arrives on the other computer')
 
   // Search, a list made into a note and back, the export imported on the other computer, and links seen from the other side
-  await pageA.run("if ($('#editor').open) button('Back').click(); $('#settings').close(); await wait(100); type($('#search'), 'eggs MÍLK'); await wait(200)")
+  await pageA.run("if ($('#editor').open) button('Back').click(); $('#settings').close(); await wait(100); " + sync + "type($('#search'), 'eggs MÍLK'); await wait(200)")
   await pageA.picture('search')
   assert.deepEqual(await pageA.run("return [titles(), [...document.querySelectorAll('mark')].map(mark => mark.textContent)]"), [['Shopping', 'Shopping'], ['Milk', 'Eggs', 'Milk', 'Eggs']])
   // In a name too: bright, and the rest of it quiet

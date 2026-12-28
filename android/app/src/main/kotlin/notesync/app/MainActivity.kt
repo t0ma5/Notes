@@ -133,13 +133,16 @@ class NotesApp : Application(), LinkStore {
         get() = settings.getStringSet("joined", null)
         set(value) = settings.edit().putStringSet("joined", value).apply()
     override var status: SyncStatus
-        get() = SyncStatus(settings.getLong("syncTime", 0).takeIf { it > 0 }, Problem.entries.find { it.name == settings.getString("syncProblem", null) }, settings.getBoolean("admin", false))
-        set(value) = settings.edit().putLong("syncTime", value.time ?: 0).putString("syncProblem", value.problem?.name).putBoolean("admin", value.admin).apply()
+        get() = SyncStatus(settings.getLong("syncTime", 0).takeIf { it > 0 }, Problem.entries.find { it.name == settings.getString("syncProblem", null) }, settings.getBoolean("admin", false), settings.getLong("syncTried", 0).takeIf { it > 0 })
+        set(value) = settings.edit().putLong("syncTime", value.time ?: 0).putLong("syncTried", value.tried ?: 0).putString("syncProblem", value.problem?.name).putBoolean("admin", value.admin).apply()
     override var imageFailures: String?
         get() = settings.getString("imageFailures", null)
         set(value) = settings.edit().putString("imageFailures", value).apply()
 
     fun syncNow(): Job = scope.launch { sync?.sync() }
+
+    // Unless one has worked since then: with a connection that is back, two would start at once
+    fun syncSince(start: Long): Job = scope.launch { sync?.sync { it.time == null || it.time !in start..System.currentTimeMillis() } }
 
     // For who comes back to the app
     fun syncIfOld(): Job = scope.launch { sync?.sync { it.isOld(System.currentTimeMillis()) } }
@@ -230,9 +233,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Not when it is only turned, or comes back from the recent apps
             var isOpened = savedInstanceState == null
+            val start = System.currentTimeMillis()
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.waitForNotes()
-                if (isOpened) app.syncNow() else app.syncIfOld()
+                if (isOpened) app.syncSince(start) else app.syncIfOld()
                 isOpened = false
                 while (true) {
                     app.tick()
@@ -241,6 +245,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private var isListening = false
 
     // Called on another thread
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -251,12 +257,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        isListening = try {
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+            true
+        } catch (_: SecurityException) {
+            // Some phones with Android 11 refuse this by mistake. The next return to the app syncs too.
+            false
+        }
     }
 
     override fun onStop() {
         super.onStop()
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        if (isListening) {
+            getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        }
         // What was changed just now goes out before Android puts the app to sleep
         val app = application as NotesApp
         if (app.notes?.unsent()?.isNotEmpty() == true) {
