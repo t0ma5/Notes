@@ -611,12 +611,16 @@ try {
   // One is open, so there is no second
   assert.deepEqual(await tabsNow(), openTabs)
   // Without any, one click or two make one
-  await a.runInBackground("chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then(list => chrome.tabs.create({ url: 'about:blank' }).then(() => chrome.tabs.remove(list.map(({ tabId }) => tabId))))")
-  await wait(500)
-  await a.runInBackground(pressIcon)
-  await a.runInBackground(pressIcon)
-  await wait(1200)
-  assert.equal((await tabsNow()).length, 1)
+  const closeAll = "chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then(list => chrome.tabs.create({ url: 'about:blank' }).then(() => chrome.tabs.remove(list.map(({ tabId }) => tabId))))"
+  for (let i = 0; i < 2; i++) {
+    await a.runInBackground(closeAll)
+    await wait(400)
+    assert.equal((await tabsNow()).length, 0)
+    await a.runInBackground(pressIcon)
+    await a.runInBackground(pressIcon)
+    await wait(1000)
+    assert.equal((await tabsNow()).length, 1)
+  }
   const back = await a.open()
   assert.equal(await back.run(`button('Menu').click(); await wait(100); button('Settings', $('.menu')).click(); await until(() => $('#settings').open); const kept = $('.setting-choice [aria-pressed=true]').textContent
     button('Small window', $('.setting-choice')).click(); await wait(300); return kept`), 'Tab')
