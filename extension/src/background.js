@@ -1,13 +1,15 @@
 // The only part that talks to the server. The windows send it messages; it starts, syncs, and stops again by itself.
 import { deriveKeys, PAIRING, readCode } from '../shared/crypto.js'
 import { syncWithImages } from '../shared/images.js'
+import { isOld, retryWait, WAIT_AFTER_CHANGE } from '../shared/timing.js'
 import { clipToNote, saveClip } from './clip.js'
 import { suggestions, toOpen } from './omnibox.js'
 import { readImage, readPage } from './page.js'
 import { prepareImage } from './prepare.js'
 import { getMeta, openNotes, setMeta } from './storage.js'
 
-const WAIT_AFTER_CHANGE = 2000
+// A window tells about a change just before it saves it
+const TIME_TO_SAVE = 1000
 const TIMEOUT = 30_000
 // 2 MB over a slow connection
 const IMAGE_TIMEOUT = 120_000
@@ -54,11 +56,41 @@ async function open(link) {
   return engine
 }
 
+// The sync that follows a change
+let timer
+let changedAt = 0
+function syncLater() {
+  clearTimeout(timer)
+  timer = setTimeout(sync, WAIT_AFTER_CHANGE)
+}
+
+// What could not be sent goes out later, also when no window is open. The browser stops this script meanwhile, so it is
+// an alarm. One that is set already stays, or trying in between would move it further and further away.
+async function planRetry(isNeeded) {
+  if (!isNeeded) {
+    await chrome.alarms.clear('retry')
+    await setMeta('retries', undefined)
+  } else if (!await chrome.alarms.get('retry')) {
+    await chrome.alarms.create('retry', { delayInMinutes: retryWait(await getMeta('retries') ?? 0) })
+  }
+}
+
+chrome.alarms.onAlarm.addListener(async () => {
+  await setMeta('retries', (await getMeta('retries') ?? 0) + 1)
+  await sync()
+})
+
 async function syncOnce() {
+  if (Date.now() - changedAt > TIME_TO_SAVE) {
+    // This one sends it
+    clearTimeout(timer)
+  }
   const link = await getMeta('link')
   if (!link) {
+    await planRetry(false)
     return
   }
+  let isRetryNeeded = false
   const { channel } = await notes
   try {
     const engine = await open(link)
@@ -73,8 +105,13 @@ async function syncOnce() {
       await setMeta('link', { code: link.code })
     }
     await engine.load()
+    const unsent = engine.countUnsent()
     await engine.emptyOldBin()
     await engine.showHiddenRows()
+    if (engine.countUnsent() > unsent) {
+      syncLater()
+    }
+    isRetryNeeded = result.imagesWaiting
     await setMeta('imageFailures', engine.imageFailures.size > 0 ? [...engine.imageFailures] : undefined)
     if (result.imagesLeft) {
       setTimeout(sync, WAIT_FOR_IMAGES)
@@ -86,7 +123,10 @@ async function syncOnce() {
   } catch (error) {
     const last = await getMeta('status')
     await setMeta('status', { ...last, time: last?.time ?? null, problem: error instanceof Refused ? 'refused' : 'offline' })
+    const engine = await notes
+    isRetryNeeded = !(error instanceof Refused) && (engine.countUnsent() > 0 || (await engine.images.unsent()).some(id => engine.get(id)))
   }
+  await planRetry(isRetryNeeded)
   channel.postMessage('status')
 }
 
@@ -123,6 +163,9 @@ function sync() {
   }
   return queue
 }
+
+// For a window that somebody comes back to. Several can ask at once: when its turn comes, one before it may have done it.
+const syncIfOld = () => inTurn(async () => isOld(await getMeta('status'), Date.now()) && syncOnce())
 
 // code: null disconnects. The notes stay here either way.
 const link = code => inTurn(async () => {
@@ -258,11 +301,14 @@ chrome.omnibox.onInputEntered.addListener(async (text, place) => {
 // What was still waiting when the browser was closed
 chrome.runtime.onStartup.addListener(sync)
 
-let timer
 chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message === 'changed') {
-    clearTimeout(timer)
-    timer = setTimeout(sync, WAIT_AFTER_CHANGE)
+    changedAt = Date.now()
+    syncLater()
+    return false
+  }
+  if (message === 'back') {
+    syncIfOld()
     return false
   }
   if (message.addPerson || message.removePerson) {

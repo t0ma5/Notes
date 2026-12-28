@@ -2,6 +2,11 @@ package notesync.app.ui
 
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -52,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -63,6 +69,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -97,6 +104,9 @@ fun ListScreen(
     // Copied images, into a new note
     onPaste: () -> Unit,
     syncState: String?,
+    // Null without a server
+    onSync: (() -> Unit)?,
+    isSyncing: Boolean,
     onAddShared: () -> Unit,
     onSettings: () -> Unit,
     startSearch: Boolean,
@@ -204,6 +214,9 @@ fun ListScreen(
                 Caps(syncState.orEmpty(), Modifier.weight(1f), MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant)
                 IconAction(R.drawable.ic_search, stringResource(R.string.search), { words = "" })
                 if (inList) {
+                    if (onSync != null) {
+                        SyncAction(isSyncing, onSync)
+                    }
                     MenuAction(R.drawable.ic_add, stringResource(R.string.new_note)) {
                         listOf(R.string.text_note to TEXT, R.string.checklist to CHECKLIST, R.string.counter to COUNTER).map { (name, type) ->
                             Choice(name) { onOpen(notes.addNote(type, tag), true) }
@@ -288,6 +301,21 @@ fun ListScreen(
             toDelete = emptyList()
         }
     }
+}
+
+// Turns as long as it takes
+@Composable
+private fun SyncAction(isSyncing: Boolean, onSync: () -> Unit) {
+    val angle = if (isSyncing) {
+        rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)))
+    } else {
+        null
+    }
+    val syncing = stringResource(R.string.syncing)
+    IconAction(
+        R.drawable.ic_sync, stringResource(R.string.sync_now), onSync,
+        Modifier.graphicsLayer { rotationZ = angle?.value ?: 0f }.semantics { if (isSyncing) stateDescription = syncing },
+    )
 }
 
 enum class Place { LIST, ARCHIVE, BIN }

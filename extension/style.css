@@ -59,6 +59,11 @@ svg.dots { stroke-width: 2.5; }
 
 .icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; opacity: .75; }
 .icon:hover, .icon:focus-visible { opacity: 1; }
+.icon[aria-busy="true"] svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .icon[aria-busy="true"] svg { animation: none; opacity: .4; }
+}
 .icon.small { width: 28px; height: 28px; }
 .small svg { width: 16px; height: 16px; }
 

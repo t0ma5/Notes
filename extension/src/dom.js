@@ -6,7 +6,8 @@ const ICONS = {
   back: 'M19 12H5M11 6l-6 6 6 6',
   handle: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   plus: 'M12 5v14M5 12h14',
-  minus: 'M5 12h14'
+  minus: 'M5 12h14',
+  sync: 'M20 5v5h-5M4 19v-5h5M5.5 9.5a7 7 0 0 1 11.9-2.3L20 10M18.5 14.5a7 7 0 0 1-11.9 2.3L4 14'
 }
 
 export function h(tag, properties = {}, ...children) {

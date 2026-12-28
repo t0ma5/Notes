@@ -755,6 +755,12 @@ export class Engine {
       entry.dirty && (entry.space ?? '') === space && tooLong.get(id) !== entry.record && !blank?.has(id))
   }
 
+  // How many records the server doesn't have yet
+  countUnsent() {
+    const blank = this.#blankNotes()
+    return Object.entries(this.state.entries).filter(([id, { dirty }]) => dirty && !blank.has(id)).length
+  }
+
   // New notes with nothing in them yet. They are not sent and don't count as unsent: one that is closed like that is
   // deleted, and the other devices never need to hear of it. Rows and images are only looked at when there is such a note.
   #blankNotes() {

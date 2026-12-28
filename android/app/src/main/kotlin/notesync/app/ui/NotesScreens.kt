@@ -148,6 +148,8 @@ fun NotesScreens(
     // Work that goes on when the app is left, rotated or locked in the middle of it
     val scope = (LocalContext.current.applicationContext as NotesApp).scope
     val screen = rememberCoroutineScope()
+    // Since the button for it was pressed
+    var isSyncing by remember { mutableStateOf(false) }
     val drafts = rememberSaveable(saver = DraftsSaver) { mutableStateMapOf() }
     val host = remember { SnackbarHostState() }
     val undo = stringResource(R.string.undo)
@@ -234,6 +236,19 @@ fun NotesScreens(
                 openId = cameFrom.getOrNull(last)
                 cameFrom = cameFrom.take(last.coerceAtLeast(0))
             }
+            val syncPressed = {
+                if (!isSyncing) {
+                    isSyncing = true
+                    scope.launch {
+                        try {
+                            sync.sync()
+                        } finally {
+                            isSyncing = false
+                        }
+                        messages.show(resources.getString(sync.status.problem?.let(::textOf) ?: R.string.synced))
+                    }
+                }
+            }
             val note = openId?.let(notes::get)?.takeIf { it.number("trashed") == 0L }
             CompositionLocalProvider(LocalOpenNote provides follow, LocalDrafts provides drafts) {
                 if (note == null) {
@@ -241,7 +256,7 @@ fun NotesScreens(
                     if (showSettings) {
                         SettingsPage(sync, files, messages, light, onLight, { showSync = true }, { showPeople = true }.takeIf { sync.isLinked && sync.status.admin }, { showSettings = false })
                     } else {
-                        ListScreen(notes, showing, listState, messages, files, pasteNew, stateOf(sync), { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
+                        ListScreen(notes, showing, listState, messages, files, pasteNew, stateOf(sync), syncPressed.takeIf { sync.isLinked }, isSyncing, { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
                             openId = id
                             isNew = new
                         }

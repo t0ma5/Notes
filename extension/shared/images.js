@@ -11,6 +11,8 @@ const AT_ONCE = 6
 // An image that can't be sent or got now waits before its next try, longer each time
 const FIRST_WAIT = 20_000
 const LONGEST_WAIT = 60 * 60_000
+// One that waits longer than this has failed several times. No sync is started for it any more, it goes along with others.
+const NOT_WORTH_IT = 10 * 60_000
 
 // What it is called when it is saved as a file. The type comes from others, so it could be anything.
 export const imageEnding = image => /^image\/(png|jpeg|webp|gif)$/.exec(getField(image, 'type') ?? '')?.[1] ?? 'bin'
@@ -51,7 +53,8 @@ export async function cleanImages(engine, files) {
   }
 }
 
-// Returns what engine.sync() does, with imagesLeft: whether there is more to send or get right away
+// Returns what engine.sync() does, with imagesLeft: whether there is more to send or get right away, and imagesWaiting:
+// whether one that failed should be tried again soon
 export async function syncWithImages(engine, files, request) {
   let left = AT_ONCE
   let isStopped = false
@@ -104,5 +107,11 @@ export async function syncWithImages(engine, files, request) {
   }
   await run(upload, await unsent())
   await run(download, images.filter(id => !known.has(id)))
-  return { ...result, imagesLeft: left === 0 && !isStopped }
+  const here = new Set(await files.ids())
+  const waiting = [...await unsent(), ...images.filter(id => !here.has(id))]
+  return {
+    ...result,
+    imagesLeft: left === 0 && !isStopped,
+    imagesWaiting: waiting.some(id => (engine.imageFailures.get(id)?.wait ?? LONGEST_WAIT) < NOT_WORTH_IT)
+  }
 }

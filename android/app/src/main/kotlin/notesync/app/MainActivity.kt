@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -47,7 +49,7 @@ const val OPEN_NOTE = "note"
 // What to begin with: a type of note, or SEARCH
 const val START = "start"
 const val SEARCH = "search"
-private const val SYNC_EVERY = 60_000L
+private const val TICK_EVERY = 60_000L
 private const val WIDGET_DELAY = 300L
 
 class NotesApp : Application(), LinkStore {
@@ -139,6 +141,12 @@ class NotesApp : Application(), LinkStore {
 
     fun syncNow(): Job = scope.launch { sync?.sync() }
 
+    // For who comes back to the app
+    fun syncIfOld(): Job = scope.launch { sync?.sync { it.isOld(System.currentTimeMillis()) } }
+
+    // The connection is back. Android also says so right at the start.
+    fun syncIfOffline(): Job = scope.launch { sync?.sync { it.problem == Problem.OFFLINE } }
+
     suspend fun waitForNotes(): Notes {
         ready.await()
         return notes!!
@@ -220,21 +228,35 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            // Not when it is only turned, or comes back from the recent apps
+            var isOpened = savedInstanceState == null
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.waitForNotes()
+                if (isOpened) app.syncNow() else app.syncIfOld()
+                isOpened = false
                 while (true) {
-                    // Null while the notes are still being read
-                    if (app.sync != null) {
-                        app.syncNow()
-                        app.tick()
-                    }
-                    delay(if (app.sync == null) 100 else SYNC_EVERY)
+                    app.tick()
+                    delay(TICK_EVERY)
                 }
             }
         }
     }
 
+    // Called on another thread
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            (application as NotesApp).syncIfOffline()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+    }
+
     override fun onStop() {
         super.onStop()
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         // What was changed just now goes out before Android puts the app to sleep
         val app = application as NotesApp
         if (app.notes?.unsent()?.isNotEmpty() == true) {

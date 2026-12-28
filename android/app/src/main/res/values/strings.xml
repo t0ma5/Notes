@@ -114,6 +114,7 @@
     <string name="disconnect_question">Disconnect?</string>
     <string name="disconnect_text">Your notes stay on this phone, but no longer sync.</string>
     <string name="syncing">Syncing…</string>
+    <string name="synced">Synced</string>
     <string name="synced_at">Synced %1$s.</string>
     <string name="last_synced">Last synced %1$s.</string>
     <string name="sync_offline">The server can’t be reached. Changes wait here.</string>

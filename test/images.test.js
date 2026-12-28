@@ -24,7 +24,7 @@ test('images reach the other devices, encrypted, and are gone everywhere after d
   const bytes = new TextEncoder().encode('a picture of something')
   const image = await addImage(pc, note, bytes)
   await sync(pc)
-  await sync(phone)
+  assert.equal((await sync(phone)).imagesWaiting, false)
   assert.deepEqual(phone.images.stored.get(image), bytes)
   assert.deepEqual(phone.imagesOf(note).map(({ id }) => id), [image])
   assert.deepEqual([await pc.images.unsent(), await phone.images.unsent()], [[], []])
@@ -110,6 +110,11 @@ test('an image that can\'t be sent does not hold up the notes, and a new server 
   await syncTo(server)(phone)
   assert.equal(getField(phone.get(note), 'title'), 'a')
   assert.equal(pc.imageFailures.size, 1)
+  // It is worth another try soon, until it has failed several times
+  const isWaiting = async () => (await syncWithImages(pc, pc.images, slow)).imagesWaiting
+  assert.equal(await isWaiting(), true)
+  pc.imageFailures.set([...pc.imageFailures.keys()][0], { wait: 640_000, until: Date.now() + 640_000 })
+  assert.equal(await isWaiting(), false)
   pc.imageFailures.clear()
 
   server.reset()

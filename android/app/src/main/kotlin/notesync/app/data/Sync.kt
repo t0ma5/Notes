@@ -38,7 +38,17 @@ private const val MAX_PUSH_CHARS = 1_500_000
 private const val MAX_RECORD_CHARS = 1_500_000
 private const val MAX_ROUNDS = 200
 private const val MAX_SHARES = 40
-private const val WAIT_AFTER_CHANGE = 2_000L
+
+// When to sync, as in extension/shared/timing.js. Every sync counts for the daily limit of the server, so there is none
+// that only looks for news again and again.
+private const val MINUTE = 60_000L
+// Several edits in a row go out together
+private const val WAIT_AFTER_CHANGE = 10_000L
+// Coming back within this time after a sync doesn't start another one
+private const val FRESH = MINUTE
+// What could not be sent is tried again after the first, then the second, and from then on the last
+private val RETRIES = listOf(MINUTE, 5 * MINUTE, 15 * MINUTE)
+
 private const val TIMEOUT = 30_000
 
 // In one sync. The rest follows a little later, so a new phone with many images is not stopped by the firewall.
@@ -47,13 +57,18 @@ private const val WAIT_FOR_IMAGES = 10_000L
 // An image that can't be sent or got now waits before its next try, longer each time
 private const val FIRST_WAIT = 20_000L
 private const val LONGEST_WAIT = 60 * 60_000L
+// One that waits longer than this has failed several times. No sync is started for it any more, it goes along with others.
+private const val NOT_WORTH_IT = 10 * 60_000L
 
 enum class Problem { OFFLINE, REFUSED, UNREADABLE, TOO_LONG, SHARE_REFUSED }
 
 enum class Joined { ADDED, NOT_YET, INCOMPLETE, PAIRING_CODE, OTHER_SERVER }
 
 // admin: may add and remove people, as the server says
-data class SyncStatus(val time: Long? = null, val problem: Problem? = null, val admin: Boolean = false)
+data class SyncStatus(val time: Long? = null, val problem: Problem? = null, val admin: Boolean = false) {
+    // time = when one worked last. A clock that was set back must not stop it.
+    fun isOld(now: Long): Boolean = problem == Problem.OFFLINE || time == null || now - time !in 0 until FRESH
+}
 
 class RefusedException : IOException("The server refused the code")
 
@@ -142,6 +157,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
     private val turn = Mutex()
     private var waiting: Job? = null
     private var moreImages: Job? = null
+    private var retry: Job? = null
+    private var retries = 0
 
     // Kept between starts: Android stops the app often, and every start would ask again for each image that is missing
     private val failures = readFailures(store.imageFailures, System.currentTimeMillis())
@@ -250,6 +267,7 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
     }
 
     suspend fun disconnect() = turn.withLock {
+        planRetry(false)
         store.code = null
         store.joined = null
         forgetFailures()
@@ -257,8 +275,14 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         isLinked = false
     }
 
-    suspend fun sync(): Unit = turn.withLock {
+    // isNeeded: asked when its turn comes, because one before it may have done it already
+    suspend fun sync(isNeeded: (SyncStatus) -> Boolean = { true }): Unit = turn.withLock {
         val pairing = pairing() ?: return@withLock
+        if (!isNeeded(status)) {
+            return@withLock
+        }
+        // This one sends it
+        waiting?.cancel()
         val result = Result()
         val problem = try {
             val keys = Keys(pairing.vaultKey)
@@ -294,8 +318,28 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
                 scope.launch { sync() }
             }
         }
+        planRetry(if (problem == Problem.OFFLINE) hasUnsent() else problem != Problem.REFUSED && result.imagesWaiting)
         val failed = problem == Problem.OFFLINE || problem == Problem.REFUSED
         show(if (failed) status.copy(problem = problem) else SyncStatus(System.currentTimeMillis(), problem, result.admin))
+    }
+
+    private suspend fun hasUnsent() = notes.unsent().isNotEmpty() || unsentImages().isNotEmpty()
+
+    private suspend fun unsentImages() = withContext(Dispatchers.IO) { notes.images.unsent() }.filter { notes.get(it) != null }
+
+    // One that is planned already stays, or trying in between would move it further and further away
+    private fun planRetry(isNeeded: Boolean) {
+        if (!isNeeded) {
+            retry?.cancel()
+            retry = null
+            retries = 0
+        } else if (retry?.isActive != true) {
+            retry = scope.launch {
+                delay(RETRIES[retries.coerceAtMost(RETRIES.lastIndex)])
+                retries++
+                scope.launch { sync() }
+            }
+        }
     }
 
     private fun show(new: SyncStatus) {
@@ -310,6 +354,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         var refused = 0
         var admin = false
         var imagesLeft = false
+        // Whether one that failed should be tried again soon
+        var imagesWaiting = false
         // Record id -> the version of it that is too long to be sent
         val tooLong = mutableMapOf<String, Record>()
     }
@@ -414,11 +460,9 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             return 200
         }
 
-        suspend fun unsent() = withContext(Dispatchers.IO) { files.unsent() }.filter { notes.get(it) != null }
-
         // Files first, so the others find them as soon as they hear about the image. Before the first sync with a server it
         // is not clear yet whether it is a new one.
-        each(unsent().filter { notes.stateOf(notes.spaceOf(it)).epoch != null }, ::upload)
+        each(unsentImages().filter { notes.stateOf(notes.spaceOf(it)).epoch != null }, ::upload)
         exchange(pairing, keys, result)
 
         val images = notes.allImages().map { it.id }
@@ -435,9 +479,11 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             // Only now, so that it is done after all when this was cut off
             notes.restartDone()
         }
-        each(unsent(), ::upload)
+        each(unsentImages(), ::upload)
         each(missing, ::download)
         result.imagesLeft = left == 0 && !isStopped
+        val waiting = unsentImages() + withContext(Dispatchers.IO) { missing.filterNot(files::has) }
+        result.imagesWaiting = waiting.any { (failures[it]?.wait ?: LONGEST_WAIT) < NOT_WORTH_IT }
     }
 
     // The own vault and all shared ones go into the same request, so many shared notes don't mean many requests

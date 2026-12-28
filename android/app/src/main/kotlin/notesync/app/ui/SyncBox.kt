@@ -63,18 +63,20 @@ fun stateOf(sync: Sync): String? = when {
     else -> stringResource(R.string.not_synced)
 }
 
+@StringRes
+fun textOf(problem: Problem): Int = when (problem) {
+    Problem.OFFLINE -> R.string.sync_offline
+    Problem.REFUSED -> R.string.sync_refused
+    Problem.UNREADABLE -> R.string.sync_unreadable
+    Problem.TOO_LONG -> R.string.sync_too_long
+    Problem.SHARE_REFUSED -> R.string.share_refused
+}
+
 @Composable
 fun describe(status: SyncStatus): String {
     val time = status.time?.let { formatTime(it) }
-    val problem = when (status.problem) {
-        Problem.OFFLINE -> R.string.sync_offline
-        Problem.REFUSED -> R.string.sync_refused
-        Problem.UNREADABLE -> R.string.sync_unreadable
-        Problem.TOO_LONG -> R.string.sync_too_long
-        Problem.SHARE_REFUSED -> R.string.share_refused
-        null -> return if (time == null) stringResource(R.string.syncing) else stringResource(R.string.synced_at, time)
-    }
-    return listOfNotNull(stringResource(problem), time?.let { stringResource(R.string.last_synced, it) }).joinToString(" ")
+    val problem = status.problem ?: return if (time == null) stringResource(R.string.syncing) else stringResource(R.string.synced_at, time)
+    return listOfNotNull(stringResource(textOf(problem)), time?.let { stringResource(R.string.last_synced, it) }).joinToString(" ")
 }
 
 // scope must outlive the box: connecting goes on after it is closed

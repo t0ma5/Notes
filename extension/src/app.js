@@ -10,7 +10,7 @@ import { nameIn } from './names.js'
 import { addImages, forgetImages, isImage, showImages } from './pictures.js'
 import { refreshSettings, showSettings } from './settings.js'
 import { getMeta, openNotes, setMeta, tellBackground } from './storage.js'
-import { addShared, askToShare, backupKey, showShareCode, showSync, startSync, syncNow } from './sync.js'
+import { addShared, askToShare, backupKey, showShareCode, showSync, startSync, syncNow, syncPressed } from './sync.js'
 
 const PINNED_ROWS = 12
 
@@ -1292,17 +1292,33 @@ async function clearOldBin() {
 }
 
 engine = await openNotes(refresh)
-const linked = await startSync(engine.channel, state => {
+const linked = await startSync(engine.channel, (state, isLinked) => {
   $('sync-state').textContent = state
+  $('sync-now').hidden = !isLinked
   refreshSettings()
 })
 await clearOldBin()
 await finishRenames()
 $('menu').append(icon('menu'))
 $('new').append(icon('plus'))
+$('sync-now').append(icon('sync'))
 $('stop-selecting').append(icon('close'))
 $('stop-selecting').addEventListener('click', () => select(null))
 $('menu').addEventListener('click', () => openMenu($('menu'), mainMenu()))
+$('sync-now').addEventListener('click', async () => {
+  const button = $('sync-now')
+  if (button.ariaBusy === 'true') {
+    return
+  }
+  button.ariaBusy = 'true'
+  try {
+    const answer = await syncPressed(engine)
+    refresh()
+    showMessage(answer)
+  } finally {
+    button.ariaBusy = 'false'
+  }
+})
 $('new').addEventListener('click', () => openMenu($('new'), [
   ['Note', () => createNote('text')],
   ['Checklist', () => createNote('checklist')],

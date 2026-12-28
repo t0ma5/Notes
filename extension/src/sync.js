@@ -5,8 +5,6 @@ import { ask, h, labelled, showBox, showMessage } from './dom.js'
 import { showTime } from './time.js'
 import { getMeta, tellBackground } from './storage.js'
 
-const EVERY = 60_000
-
 let link
 let status
 let onState
@@ -15,20 +13,25 @@ let redraw = null
 
 async function read() {
   [link, status] = [await getMeta('link'), await getMeta('status')]
-  onState(!link ? '' : { offline: 'Offline', refused: 'Not synced', unreadable: 'Not synced', tooLong: 'Not synced', shareRefused: 'Not synced' }[status?.problem] ?? '')
+  onState(!link ? '' : { offline: 'Offline', refused: 'Not synced', unreadable: 'Not synced', tooLong: 'Not synced', shareRefused: 'Not synced' }[status?.problem] ?? '', Boolean(link))
   redraw?.()
 }
 
-const syncIfShown = () => link && document.visibilityState === 'visible' && tellBackground('sync')
+// Somebody comes back to this window, or the connection does. The background script knows whether it is worth a sync.
+const comeBack = () => link && document.visibilityState === 'visible' && tellBackground('back')
 
-// Returns a function that tells whether this browser is connected
+// showState(text, isLinked) runs whenever the state changes. Returns a function that tells whether this browser is connected.
 export async function startSync(channel, showState) {
   onState = showState
   await read()
   channel.addEventListener('message', event => event.data === 'status' && read())
-  syncIfShown()
-  setInterval(syncIfShown, EVERY)
-  document.addEventListener('visibilitychange', syncIfShown)
+  if (link) {
+    tellBackground('sync')
+  }
+  document.addEventListener('visibilitychange', comeBack)
+  // A window beside another one is never hidden
+  window.addEventListener('focus', comeBack)
+  window.addEventListener('online', comeBack)
   return () => Boolean(link)
 }
 
@@ -241,6 +244,13 @@ export async function syncNow(engine) {
   await engine.load()
   await read()
   return status?.problem === 'refused' ? 'refused' : !asked || status?.problem === 'offline' ? 'offline' : null
+}
+
+// The button in the top bar. Resolves to what to tell about it.
+export async function syncPressed(engine) {
+  const problem = await syncNow(engine)
+  return problem === 'offline' ? 'The server can’t be reached. Changes wait here.'
+    : problem === 'refused' ? 'The server refused this code.' : status?.problem ? describe() : 'Synced'
 }
 
 // People who may sync on this server. Only the admin sees this.
