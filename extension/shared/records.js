@@ -284,6 +284,36 @@ export function tagsIn(text) {
   return [...own.matchAll(HASHTAG)].map(([, tag]) => tag).filter(tag => !COLOR.test(tag))
 }
 
+// The same text with a tag that is written in it under another name. Without a name only its # goes, and the word stays.
+export function renameTagIn(text, from, to) {
+  if (!text.includes('#')) {
+    return text
+  }
+  // What is code is taken out first, like above, and put back where it was: [place, length, new text]
+  const edits = []
+  let removed = 0
+  const own = text.replace(FENCED, (code, at) => {
+    edits.push([at - removed, 0, code])
+    removed += code.length
+    return ''
+  })
+  for (const { 0: word, 1: tag, index } of own.matchAll(HASHTAG)) {
+    const isQuote = own.slice(own.lastIndexOf('\n', index) + 1, index).trimStart().startsWith('>')
+    if (!isQuote && !COLOR.test(tag) && tag.toLowerCase() === from.toLowerCase()) {
+      edits.push([index, word.length, to ? `#${to}` : tag])
+    }
+  }
+  let [result, at] = ['', 0]
+  for (const [place, length, added] of edits.sort(([a], [b]) => a - b)) {
+    result += own.slice(at, place) + added
+    at = Math.max(at, place + length)
+  }
+  return result + own.slice(at)
+}
+
+// Whether a tag can be written in a text. One with a space in it can't, for example.
+export const canWriteTag = tag => tagsIn(`#${tag}`)[0] === tag
+
 const FENCED = /```[\s\S]*?(?:```|$)/g
 const HASHTAG = /(?<![^\s(])#(\p{L}[\p{L}\p{N}_-]*)/gu
 const COLOR = /^(?:(?=.*\d)[0-9a-f]{6}|([a-f])\1{2}(?:\1{3})?)$/i

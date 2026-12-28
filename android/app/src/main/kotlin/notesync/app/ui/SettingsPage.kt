@@ -71,7 +71,8 @@ fun SettingsPage(
     onClose: () -> Unit,
     newest: suspend () -> String? = ::newestVersion,
 ) {
-    val lock = (LocalContext.current.applicationContext as NotesApp).lock
+    val app = LocalContext.current.applicationContext as NotesApp
+    val lock = app.lock
     val lockImpossible = stringResource(R.string.lock_impossible)
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -88,6 +89,7 @@ fun SettingsPage(
 
             Group(R.string.look)
             Setting(R.string.light_theme, null, light, onLight)
+            Setting(R.string.screen_on, R.string.screen_on_note, app.screenOn) { app.screenOn = it }
 
             if (canAskForTile) {
                 val context = LocalContext.current

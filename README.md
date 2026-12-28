@@ -141,6 +141,10 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   each row a task. Pin, tags, images, reminder and sharing stay.
 - **Tags:** write `#work` anywhere in a note, or use the field for tags under it. The filter above the list shows them.
   Tags in quotes and code don't count.
+- **Another name for a tag:** choose it above the list, then menu → Edit tag. The new name goes into every note that has it,
+  also into the texts and the archive. The name of another tag puts both together, and Remove takes the tag away and keeps
+  the word. Undo brings it back, for 5 seconds. Notes that are read only keep the old one, and so do the texts of shared
+  notes: others read them too. A name with spaces can't be written as `#word`, so it goes into the field for tags.
 - **Shortcuts** (Android): long press on the app icon → New note, New checklist or Search.
 - **Button in the quick settings** (Android): a new note from any app, next to Wi-Fi and the flashlight. Settings → Button for a
   new note adds it on Android 13 or later. Before that, edit the quick settings and drag New note into them.
@@ -148,6 +152,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   (Android 14 or later). Whoever loses all devices needs this code: nobody can open the notes or backups without it.
 - **Reminders:** note menu → Remind me. A due one stays on top of the list until it is done. They only show while the
   notes are open; there are no system notifications.
+- **How many are due** (browser): a number on the icon in the toolbar, also while the notes are closed. It asks the server for
+  nothing, so what was set or done on the phone changes it with the next sync.
 - **Reminders that repeat:** every day, week, month or year. After Done it comes back at the next time, and a checklist is
   unchecked then.
 - **Links between notes:** type `[[` in a text note and choose one, or note menu → Link to a note. It is written `[[Title]]` and
@@ -155,6 +161,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   Linked from shows the notes that have a link to it.
 - **App lock** (Android, in Settings): asks for the fingerprint, face or PIN of the phone, at the start and after a minute in the
   background. Widgets still show their note.
+- **Screen stays on** (Android): Settings → Keep the screen on, for as long as a checklist is open. Off at first, because it
+  uses more battery.
 - **Older versions:** note menu → Older versions. One is kept when a note is changed again after 10 minutes, or when a
   lot is deleted at once; up to 20 for each note. Every device keeps its own, they are not synced.
 - **Export as Markdown:** a zip with one file for each note, and the images, to be read without this app. It is not

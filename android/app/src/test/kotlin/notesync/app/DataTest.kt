@@ -70,6 +70,7 @@ import notesync.app.data.orderBetween
 import notesync.app.data.parseMarkdown
 import notesync.app.data.pathFrom
 import notesync.app.data.readMarkdown
+import notesync.app.data.renameTagIn
 import notesync.app.data.rowsIn
 import notesync.app.data.searchWords
 import notesync.app.data.setTask
@@ -138,6 +139,9 @@ class DataTest {
         }
         for ((text, tags) in vectors.getValue("tags").jsonArray.map { it.jsonArray }) {
             assertEquals(tags.jsonArray.map { it.jsonPrimitive.content }, tagsIn(text.jsonPrimitive.content))
+        }
+        for ((text, from, to, expected) in vectors.getValue("renamedTags").jsonArray.map { list -> list.jsonArray.map { it.jsonPrimitive.content } }) {
+            assertEquals(text, expected, renameTagIn(text, from, to))
         }
         for ((text, rows) in vectors.getValue("rows").jsonArray.map { it.jsonArray }) {
             assertEquals(rows.jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.boolean }, rowsIn(text.jsonPrimitive.content))
@@ -519,6 +523,43 @@ class DataTest {
         notes.update(plan, "title" to "New")
         notes.renameLinks("Final", "New")
         assertEquals("a [[Final]] b [[Else]] `x`", notes.get(other)!!.text("body"))
+    }
+
+    @Test
+    fun `a tag gets another name everywhere, or goes, and comes back`() {
+        fun make(type: String, vararg values: Pair<String, Any?>) = notes.addNote(type, null).also { notes.update(it, *values) }
+        val field = make(TEXT, "title" to "Field", "tags" to listOf("a", "Work", "job"), "body" to "nothing")
+        val text = make(TEXT, "title" to "#work call", "body" to "one #work\n> #work")
+        val list = make(CHECKLIST, "title" to "List", "archived" to true)
+        notes.addRows(list, "Milk\nMika #work")
+        val link = make(TEXT, "title" to "Link", "body" to "see [[#work call]]")
+        val readOnly = make(TEXT, "title" to "Read", "tags" to listOf("work"), "readOnly" to true)
+        val bin = make(TEXT, "title" to "Bin", "tags" to listOf("work"), "trashed" to 5)
+        fun see() = listOf(field, text, link, readOnly, bin).map { id -> notes.get(id)!!.run { listOf(text("title"), text("body"), list("tags")) } } + notes.rows(list).map { it.text("text") }
+        val before = see()
+
+        val renamed = notes.renameTag("work", "Job")
+        assertEquals(3 to 1, renamed.changed to renamed.left)
+        // Both together, the first way it is written counts
+        assertEquals(listOf("a", "Job"), notes.get(field)!!.list("tags"))
+        assertEquals("#Job call" to "one #Job\n> #work", notes.get(text)!!.run { text("title") to text("body") })
+        assertEquals(listOf("Milk", "Mika #Job"), notes.rows(list).map { it.text("text") })
+        assertEquals("see [[#Job call]]", notes.get(link)!!.text("body"))
+        assertEquals(listOf("work"), notes.get(readOnly)!!.list("tags"))
+        assertEquals(listOf("work"), notes.get(bin)!!.list("tags"))
+        renamed.undo()
+        assertEquals(before, see())
+
+        // A name that can't be written in a text
+        notes.renameTag("work", "at work")
+        assertEquals("work call" to listOf("at work"), notes.get(text)!!.run { text("title") to list("tags") })
+        val removed = notes.renameTag("at work", "")
+        assertEquals(listOf("a", "job"), notes.get(field)!!.list("tags"))
+        // What was changed meanwhile stays
+        notes.update(field, "tags" to listOf("new"))
+        removed.undo()
+        assertEquals(listOf("at work") to listOf("new"), notes.get(text)!!.list("tags") to notes.get(field)!!.list("tags"))
+        assertEquals(0, notes.renameTag("nowhere", "x").changed)
     }
 
     @Test

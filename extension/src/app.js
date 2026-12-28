@@ -1,8 +1,9 @@
 import { cleanImages } from '../shared/images.js'
 import { compareOrder, doneLike, getField, hasWords, isGone, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
 import { importBackup, LOCKED, needsPassword, openTomatoBackup } from './backup.js'
+import { dueIn, showDue } from './badge.js'
 import { ask, clearMessage, h, icon, iconButton, makeSortable, openMenu, placeMessage, showMessage } from './dom.js'
-import { askMove, askNote, askReminder, backupIfDue, convertNote, isDue, remindTime, showVersions } from './extras.js'
+import { askMove, askNote, askReminder, askTag, backupIfDue, convertNote, isDue, remindTime, showVersions } from './extras.js'
 import { showTime } from './time.js'
 import { importMarkdown, isMarkdown } from './import.js'
 import { renderMarkdown, setTask } from './markdown.js'
@@ -300,8 +301,40 @@ async function tagSelected(ids) {
   }
 }
 
+// The tag that is chosen, in all notes that have it
+function editTag() {
+  const tag = filter
+  const count = allNotes().filter(note => allTagsOf(note).some(other => isTag(other, tag))).length
+  askTag(tag, count, async name => {
+    const { changed, left, undo } = await engine.renameTag(tag, name)
+    const kept = left > 0 && `${left} ${left === 1 ? 'keeps' : 'keep'} it: read only, or shared with it in the text`
+    if (changed === 0) {
+      showMessage(kept || 'Nothing changed')
+      return
+    }
+    filter = name || null
+    refreshNow()
+    showMessage([`${name ? 'Renamed in' : 'Removed from'} ${changed} ${changed === 1 ? 'note' : 'notes'}`, kept].filter(Boolean).join('. '), async () => {
+      await undo()
+      // Unless another one was chosen meanwhile
+      if (name ? isTag(name, filter) : filter === null) {
+        filter = tag
+      }
+      refresh()
+    })
+  })
+}
+
+// What the button in the toolbar shows. Only when it changes: for a moment it says that something was saved.
+let shownDue
+
 // Reminders whose time has come stay on top until they are done
 function renderReminders() {
+  const number = dueIn(engine, Date.now())
+  if (shownDue !== JSON.stringify(number)) {
+    shownDue = JSON.stringify(number)
+    showDue(number)
+  }
   // Also for a note in the archive: somebody asked for it
   const due = showBin || showArchive ? [] : allNotes().filter(isDue).sort((a, b) => remindTime(a) - remindTime(b))
   const looks = JSON.stringify(due.map(note => [note.id, note.f, rowsOf(note.id)[0]?.f]))
@@ -1230,6 +1263,7 @@ function mainMenu() {
         ]
       : [
           visibleNotes().length > 1 && ['Select notes', () => select([])],
+          filter && ['Edit tag', editTag],
           ['Archive', () => { showList(); showArchive = true; refreshNow() }],
           ['Bin', () => { showList(); showBin = true; refreshNow() }],
           ['Add shared note', async () => {

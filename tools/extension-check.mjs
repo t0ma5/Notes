@@ -368,7 +368,14 @@ try {
   await pageA.picture('remind')
   assert.equal(await pageA.run(`type($('#question input'), '2026-01-02T09:00'); button('Set').click(); await wait(300); button('Back').click(); await wait(200); return $('.reminder button span:last-child').textContent`), 'Plan')
   await pageA.picture('reminder')
+  const badge = async () => (await a.runInBackground("Promise.all([chrome.action.getBadgeText({}), chrome.action.getTitle({})]).then(([name, shortcut]) => [{ name, shortcut }])"))[0]
+  assert.deepEqual(await badge(), ['1', 'Notes \u00b7 1 reminder'])
+  // Saving shows something else there for a moment, and an alarm counts again without a window
+  await a.runInBackground("chrome.action.setBadgeText({ text: '+1' }).then(() => chrome.alarms.onAlarm.dispatch({ name: 'reminder' }))")
+  await wait(500)
+  assert.equal((await badge())[0], '1')
   await pageA.run("button('Done', $('#reminders')).click(); await wait(300); if ($('.reminder')) throw new Error('still there')")
+  assert.deepEqual(await badge(), ['', 'Notes'])
   console.log('a reminder stays on top until it is done')
 
   // The new-note menu has as much space on the right as on the left
@@ -391,6 +398,8 @@ try {
   assert.equal(await pageA.run(`button('Back').click(); await wait(300); return $('#editor .title').value`), 'Plan')
   await pageA.run(`button('Back').click(); await wait(300); button('Done', $('#reminders')).click(); await wait(300)
     if ($('.reminder')) throw new Error('still there'); if (!$('#snackbar').textContent.startsWith('Again ')) throw new Error($('#snackbar').textContent)`)
+  // Set for when it comes back
+  assert.equal((await a.runInBackground("chrome.alarms.get('reminder').then(alarm => [{ name: Math.ceil((alarm.scheduledTime - Date.now()) / 86400_000), shortcut: '' }])"))[0][0], 1)
   console.log('a daily reminder comes back, and a link opens the other note')
 
   // A screenshot from the clipboard, into the open note and, without one, into a new note
@@ -449,6 +458,21 @@ try {
   assert.equal(await several.run("return $('#selected').textContent"), '2 selected')
   await several.run("button('More').click(); await wait(100); button('Add tags', $('.menu')).click(); await wait(100); type($('#question input'), 'both, #Read'); button('Add', $('#question')).click(); await until(() => $('#selection').hidden)")
   assert.deepEqual(await several.run("return [...document.querySelectorAll('.chip')].map(chip => chip.textContent)"), ['All', 'both', 'read', 'saved'])
+  // Another name for a tag, where it is written too, and none at all
+  const editTag = (name, press) => `button('Menu').click(); await wait(100); button('Edit tag', $('.menu')).click(); await wait(100); type($('#question input'), '${name}'); button('${press}', $('#question')).click(); await wait(400);`
+  const seenTags = "return [[...document.querySelectorAll('.chip')].map(chip => chip.textContent), $('.chip[aria-pressed=true]').textContent, $('#snackbar span').textContent]"
+  await several.run("button('Two').click(); await wait(100); type($('#editor .title'), 'Two #both'); await wait(200); button('Back').click(); await wait(100); button('both', $('#chips')).click(); await wait(100); button('Menu').click(); await wait(100); button('Edit tag', $('.menu')).click(); await wait(100)")
+  await several.picture('edit-tag')
+  await several.run("button('Cancel').click(); await wait(100)")
+  assert.deepEqual(await several.run(editTag(' #two, words ', 'Rename') + seenTags), [['All', 'read', 'saved', 'two words'], 'two words', 'Renamed in 2 notes'])
+  assert.deepEqual(await several.run("button('Undo').click(); await wait(300); " + seenTags.replace(', $(\'#snackbar span\').textContent', '')), [['All', 'both', 'read', 'saved'], 'both'])
+  assert.deepEqual(await several.run(editTag('pair', 'Rename') + seenTags), [['All', 'pair', 'read', 'saved'], 'pair', 'Renamed in 2 notes'])
+  assert.ok((await several.run('return titles()')).includes('Two #pair'))
+  assert.deepEqual(await several.run(editTag('', 'Remove') + seenTags), [['All', 'read', 'saved'], 'All', 'Removed from 2 notes'])
+  assert.ok((await several.run('return titles()')).includes('Two pair'))
+  await several.run("button('Undo').click(); await wait(300)")
+  await several.run(editTag('both', 'Rename'))
+  await several.run("button('Two #both').click(); await wait(100); type($('#editor .title'), 'Two'); await wait(200); button('Back').click(); await wait(100); button('All', $('#chips')).click(); await wait(100)")
   // With a filter only what is shown counts
   await several.run("button('both').click(); await wait(100); " + chooseMenu('Menu', 'Select notes') + "button('All', $('#selection')).click(); await wait(100); button('Delete').click(); await until(() => $('#selection').hidden && !titles().includes('Two'))")
   assert.equal(await several.run("return $('#snackbar span').textContent"), '2 notes moved to the bin')

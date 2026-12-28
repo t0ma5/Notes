@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.SystemClock
 import android.service.quicksettings.TileService
+import android.view.View
+import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.platform.app.InstrumentationRegistry
@@ -72,6 +75,7 @@ import notesync.app.ui.SettingsPage
 import notesync.app.ui.formatTime
 import notesync.app.widget.TapActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -256,6 +260,53 @@ class ScreensTest {
         rule.onNodeWithText("Add").performClick()
         rule.waitForIdle()
         assertTrue("kitchen" in notes.tags())
+    }
+
+    @Test
+    fun `a tag gets another name, and is taken away`() {
+        fill()
+        rule.onNodeWithText("work").performClick()
+        openMenu("Edit tag")
+        rule.onNodeWithText("In 2 notes.", substring = true).assertIsDisplayed()
+        picture("edit-tag")
+        rule.onNode(hasSetTextAction()).performTextReplacement(" #job, two ")
+        rule.onNodeWithText("Rename").performClick()
+        rule.onNodeWithText("Renamed in 2 notes").assertIsDisplayed()
+        // It is still the one that is chosen
+        rule.onNodeWithText("Work").assertIsDisplayed()
+        rule.onNodeWithText("Trip to Tampere").assertDoesNotExist()
+        assertTrue("job two" in notes.tags() && "work" !in notes.tags())
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil { "work" in notes.tags() }
+        rule.onNodeWithText("Trip to Tampere").assertDoesNotExist()
+        openMenu("Edit tag")
+        rule.onNodeWithText("Remove").performClick()
+        rule.waitUntil { "work" !in notes.tags() }
+        // Nothing is chosen anymore
+        rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Edit tag").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the screen stays on in a checklist, if chosen`() {
+        fun isKept(view: View): Boolean = view.keepScreenOn || view is ViewGroup && (0..<view.childCount).any { isKept(view.getChildAt(it)) }
+        fun isKept() = rule.runOnIdle { isKept(rule.activity.window.decorView) }
+        fill()
+        rule.onNodeWithText("Work").performClick()
+        assertFalse(isKept())
+        rule.onNodeWithContentDescription("Back").performClick()
+        openSetting("Keep the screen on")
+        picture("screen-on")
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertFalse(isKept())
+        rule.onNodeWithText("Work").performClick()
+        assertTrue(isKept())
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertFalse(isKept())
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        assertFalse(isKept())
+        rule.runOnIdle { app.screenOn = false }
     }
 
     @Test

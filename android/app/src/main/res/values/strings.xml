@@ -254,9 +254,30 @@
     <string name="add_tags">Add tags</string>
     <string name="add_tags_text">With commas between them. Notes that are read only stay as they are.</string>
     <string name="tags_added">Tags added</string>
+    <string name="edit_tag">Edit tag</string>
+    <plurals name="edit_tag_text">
+        <item quantity="one">In %1$d note. The new name also goes into the texts. The name of another tag puts both together. Remove takes the tag away and keeps the word.</item>
+        <item quantity="other">In %1$d notes. The new name also goes into the texts. The name of another tag puts both together. Remove takes the tag away and keeps the word.</item>
+    </plurals>
+    <string name="tag_name">Name</string>
+    <string name="rename">Rename</string>
+    <plurals name="tag_renamed">
+        <item quantity="one">Renamed in %1$d note</item>
+        <item quantity="other">Renamed in %1$d notes</item>
+    </plurals>
+    <plurals name="tag_removed">
+        <item quantity="one">Removed from %1$d note</item>
+        <item quantity="other">Removed from %1$d notes</item>
+    </plurals>
+    <plurals name="tag_kept">
+        <item quantity="one">%1$d keeps it: read only, or shared with it in the text</item>
+        <item quantity="other">%1$d keep it: read only, or shared with it in the text</item>
+    </plurals>
 
     <string name="settings">Settings</string>
     <string name="look">Look</string>
+    <string name="screen_on">Keep the screen on</string>
+    <string name="screen_on_note">While a checklist is open, for example in the shop. Uses more battery.</string>
     <string name="quick_settings">Quick settings</string>
     <string name="tile">Button for a new note</string>
     <string name="tile_note">Where you turn on Wi-Fi or the flashlight. It works from any app.</string>

@@ -125,6 +125,7 @@ fun ListScreen(
     // The notes that are selected, or null while none can be
     var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var askTags by rememberSaveable { mutableStateOf(false) }
+    var editTag by rememberSaveable { mutableStateOf(false) }
     val tags = notes.tags()
     val tag = tags.find { it.equals(showing.tag, ignoreCase = true) }?.takeIf { inList }
     LaunchedEffect(inList, tag) {
@@ -138,6 +139,7 @@ fun ListScreen(
             place = Place.LIST
             selected = null
             askTags = false
+            editTag = false
             words = ""
             onSearching()
         }
@@ -232,6 +234,7 @@ fun ListScreen(
                     } else {
                         listOfNotNull(
                             Choice(R.string.select_notes) { selected = emptyList() }.takeIf { ids.size > 1 },
+                            Choice(R.string.edit_tag) { editTag = true }.takeIf { tag != null },
                             Choice(R.string.archive) { place = Place.ARCHIVE },
                             Choice(R.string.bin) { place = Place.BIN },
                             Choice(R.string.add_shared, action = onAddShared),
@@ -290,6 +293,26 @@ fun ListScreen(
             askTags = false
             selected = null
             messages.show(resources.getString(R.string.tags_added))
+        }
+    }
+    if (editTag && tag != null) {
+        EditTagBox(tag, notes.countTag(tag), { editTag = false }) { name ->
+            editTag = false
+            val renamed = notes.renameTag(tag, name)
+            val kept = if (renamed.left > 0) resources.getQuantityString(R.plurals.tag_kept, renamed.left, renamed.left) else null
+            if (renamed.changed == 0) {
+                kept?.let { messages.show(it) }
+            } else {
+                showing.tag = name.ifEmpty { null }
+                val text = resources.getQuantityString(if (name.isEmpty()) R.plurals.tag_removed else R.plurals.tag_renamed, renamed.changed, renamed.changed)
+                messages.show(listOfNotNull(text, kept).joinToString(". ")) {
+                    renamed.undo()
+                    // Unless another one was chosen meanwhile
+                    if (showing.tag.orEmpty().equals(name, ignoreCase = true)) {
+                        showing.tag = tag
+                    }
+                }
+            }
         }
     }
     if (toDelete.isNotEmpty()) {

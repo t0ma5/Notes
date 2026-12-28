@@ -10,6 +10,7 @@ import { isNewer, versionIn } from '../extension/src/version.js'
 import { importMarkdown, pathFrom, readMarkdown } from '../extension/src/import.js'
 import { parseMarkdown, setTask } from '../extension/src/markdown.js'
 import { clipToNote, saveClip } from '../extension/src/clip.js'
+import { dueIn } from '../extension/src/badge.js'
 import { namedNotes, suggestions, toOpen } from '../extension/src/omnibox.js'
 import { mergeCopies } from '../extension/shared/engine.js'
 import { keepVersion, PAUSE, readContents } from '../extension/shared/versions.js'
@@ -104,6 +105,57 @@ test('links between notes find them by title and follow a new one', async () => 
   await device.update(plan.id, { title: 'New' })
   await device.renameLinks('Final', 'New')
   assert.equal(getField(device.get(other.id), 'body'), 'a [[Final]] b [[Else]] `x`')
+})
+
+test('a tag gets another name everywhere, or goes, and comes back', async () => {
+  const device = makeDevice(await makeServer())
+  const make = (type, values, rows = []) => device.addNote(type, values).then(async ({ id }) => {
+    await device.createAll('item', rows.map((text, i) => ({ note: id, text, done: false, order: `V${i + 1}` })))
+    return id
+  })
+  const field = await make('text', { title: 'Field', tags: ['a', 'Work', 'job'], body: 'nothing' })
+  const text = await make('text', { title: '#work call', body: 'one #work\n> #work' })
+  const list = await make('checklist', { title: 'List', archived: true }, ['Milk', 'Mika #work'])
+  const link = await make('text', { title: 'Link', body: 'see [[#work call]]' })
+  const readOnly = await make('text', { title: 'Read', tags: ['work'], readOnly: true })
+  const bin = await make('text', { title: 'Bin', tags: ['work'], trashed: 5 })
+  const shared = await device.shareNote(await make('text', { title: 'Shared', tags: ['work'], body: '#work' }))
+  const sharedText = await device.shareNote(await make('text', { title: 'Shared text', body: '#work' }))
+  const see = () => JSON.stringify([field, text, list, link, readOnly, bin, shared, sharedText].map(id => ['title', 'body', 'tags'].map(name => getField(device.get(id), name)))
+    .concat([device.records('item').map(row => getField(row, 'text'))]))
+  const [before, look] = [see(), (id, name) => getField(device.get(id), name)]
+
+  const renamed = await device.renameTag('work', 'Job')
+  assert.deepEqual([renamed.changed, renamed.left], [4, 3])
+  // Both together, the first way it is written counts
+  assert.deepEqual(look(field, 'tags'), ['a', 'Job'])
+  assert.deepEqual([look(text, 'title'), look(text, 'body'), look(text, 'tags')], ['#Job call', 'one #Job\n> #work', []])
+  assert.deepEqual(device.records('item').map(row => getField(row, 'text')).sort(), ['Mika #Job', 'Milk'])
+  assert.equal(look(link, 'body'), 'see [[#Job call]]')
+  assert.deepEqual([look(readOnly, 'tags'), look(bin, 'tags')], [['work'], ['work']])
+  assert.deepEqual([look(shared, 'tags'), look(shared, 'body'), look(sharedText, 'body')], [['Job'], '#work', '#work'])
+  await renamed.undo()
+  assert.equal(see(), before)
+
+  // A name that can't be written in a text
+  await device.renameTag('work', 'at work')
+  assert.deepEqual([look(text, 'title'), look(text, 'tags'), look(link, 'tags')], ['work call', ['at work'], []])
+  const removed = await device.renameTag('at work', '')
+  assert.deepEqual([look(text, 'tags'), look(field, 'tags')], [[], ['a', 'job']])
+  // What was changed meanwhile stays
+  await device.update(field, { tags: ['new'] })
+  await removed.undo()
+  assert.deepEqual([look(text, 'tags'), look(field, 'tags')], [['at work'], ['new']])
+  assert.equal((await device.renameTag('nowhere', 'x')).changed, 0)
+})
+
+test('the reminders that are due are counted', async () => {
+  const device = makeDevice(await makeServer())
+  assert.deepEqual(dueIn(device, 100), { due: 0, next: null })
+  for (const values of [{ remind: 50 }, { remind: 100, archived: true }, { remind: 60, trashed: 1 }, { remind: 0 }, { remind: 300 }, { remind: 200 }]) {
+    await device.addNote('text', values)
+  }
+  assert.deepEqual(dueIn(device, 100), { due: 2, next: 200 })
 })
 
 test('an encrypted Tomato Notes backup opens with its password', async () => {

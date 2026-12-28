@@ -302,6 +302,43 @@ fun tagsIn(text: String): List<String> {
     return HASHTAG.findAll(own).map { it.groupValues[1] }.filter { !COLOR.matches(it) }.toList()
 }
 
+// The same text with a tag that is written in it under another name. Without a name only its # goes, and the word stays.
+fun renameTagIn(text: String, from: String, to: String): String {
+    if ('#' !in text) {
+        return text
+    }
+    // What is code is taken out first, like above, and put back where it was: place, length, new text
+    val edits = mutableListOf<Triple<Int, Int, String>>()
+    var removed = 0
+    for (code in FENCED.findAll(text)) {
+        edits += Triple(code.range.first - removed, 0, code.value)
+        removed += code.value.length
+    }
+    val own = FENCED.replace(text, "")
+    for (match in HASHTAG.findAll(own)) {
+        val tag = match.groupValues[1]
+        val start = match.range.first
+        val isQuote = own.substring(own.lastIndexOf('\n', start) + 1, start).trimStart().startsWith(">")
+        if (!isQuote && !COLOR.matches(tag) && tag.lowercase() == from.lowercase()) {
+            edits += Triple(start, match.value.length, if (to.isEmpty()) tag else "#$to")
+        }
+    }
+    val result = StringBuilder()
+    var at = 0
+    for ((place, length, added) in edits.sortedBy { it.first }) {
+        // Code in the middle of a tag comes after it
+        if (place > at) {
+            result.append(own, at, place)
+        }
+        result.append(added)
+        at = maxOf(at, place + length)
+    }
+    return result.append(own, at, own.length).toString()
+}
+
+// Whether a tag can be written in a text. One with a space in it can't, for example.
+fun canWriteTag(tag: String) = tagsIn("#$tag").firstOrNull() == tag
+
 private val FENCED = Regex("""```[\s\S]*?(?:```|$)""")
 private val HASHTAG = Regex("""(?<![^\s(])#(\p{L}[\p{L}\p{N}_-]*)""")
 private val COLOR = Regex("""(?=.*\d)[0-9a-f]{6}|([a-f])\1{2}(?:\1{3})?""", RegexOption.IGNORE_CASE)

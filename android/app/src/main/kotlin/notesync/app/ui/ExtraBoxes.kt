@@ -256,6 +256,29 @@ fun TagsBox(onClose: () -> Unit, onTags: (List<String>) -> Unit) {
     }
 }
 
+// Another name for a tag, or none. onTag(name): empty takes it away.
+@Composable
+fun EditTagBox(tag: String, count: Int, onClose: () -> Unit, onTag: (String) -> Unit) {
+    var text by rememberSaveable(tag) { mutableStateOf(tag) }
+    val finish = {
+        // Commas stand between tags
+        val name = text.replace(TagBreaks, " ").trim().removePrefix("#").trim()
+        if (name.isEmpty() || name == tag) onClose() else onTag(name)
+    }
+    ActionBox(
+        stringResource(R.string.edit_tag), pluralStringResource(R.plurals.edit_tag_text, count, count), onClose,
+        listOf(
+            Action(stringResource(R.string.cancel), onClick = onClose),
+            Action(stringResource(R.string.remove)) { onTag("") },
+            Action(stringResource(R.string.rename), strong = true, onClick = finish),
+        ),
+    ) {
+        LineField(text, { text = it }, stringResource(R.string.tag_name), KeyboardOptions(imeAction = ImeAction.Done), KeyboardActions { finish() })
+    }
+}
+
+private val TagBreaks = Regex("""[\s,]+""")
+
 fun tagsFrom(text: String): List<String> = text.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct()
 
 // Where to put what another app shared. onChoose(null) = into a new note.

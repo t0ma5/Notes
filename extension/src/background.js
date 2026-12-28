@@ -2,6 +2,7 @@
 import { deriveKeys, PAIRING, readCode } from '../shared/crypto.js'
 import { syncWithImages } from '../shared/images.js'
 import { isOld, retryWait, WAIT_AFTER_CHANGE } from '../shared/timing.js'
+import { dueIn, showDue } from './badge.js'
 import { clipToNote, saveClip } from './clip.js'
 import { suggestions, toOpen } from './omnibox.js'
 import { readImage, readPage } from './page.js'
@@ -75,7 +76,11 @@ async function planRetry(isNeeded) {
   }
 }
 
-chrome.alarms.onAlarm.addListener(async () => {
+chrome.alarms.onAlarm.addListener(async ({ name }) => {
+  if (name === 'reminder') {
+    await refreshDue()
+    return
+  }
   await setMeta('retries', (await getMeta('retries') ?? 0) + 1)
   await sync()
 })
@@ -120,6 +125,7 @@ async function syncOnce() {
     }
     // The windows may show an image that has just arrived
     engine.channel.postMessage('changed')
+    await showDue(dueIn(engine, Date.now()))
     const problem = unreadable > 0 ? 'unreadable' : result.tooLong > 0 ? 'tooLong' : result.refused > 0 ? 'shareRefused' : null
     const now = Date.now()
     await setMeta('status', { time: now, tried: now, problem, admin: result.admin })
@@ -183,6 +189,16 @@ const sendChanges = () => inTurn(async () => {
     await hasUnsent(engine) && await syncOnce()
   }
 })
+
+// The number on the icon. Open windows keep it right while something is changed in them.
+const refreshDue = () => inTurn(async () => {
+  const engine = await notes
+  await engine.load()
+  await showDue(dueIn(engine, Date.now()))
+})
+
+// The browser forgets it when it is closed, and when the extension is loaded again
+refreshDue()
 
 // code: null disconnects. The notes stay here either way.
 const link = code => inTurn(async () => {
@@ -272,8 +288,9 @@ async function saveFrom(info, tab) {
 async function saveAndShow(info, tab) {
   const saved = await saveFrom(info, tab).then(() => true, () => false)
   await chrome.action.setBadgeBackgroundColor({ color: saved ? '#444444' : '#a03030' })
+  await chrome.action.setBadgeTextColor({ color: '#ffffff' })
   await chrome.action.setBadgeText({ text: saved ? '+1' : '!' })
-  setTimeout(() => chrome.action.setBadgeText({ text: '' }), 3000)
+  setTimeout(refreshDue, 3000)
   sync()
 }
 

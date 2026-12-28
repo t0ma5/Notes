@@ -146,6 +146,7 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
         note.list("tags") + (listOf(note.text("title"), note.text("body")) + rows(note.id).map { it.text("text") }).flatMap(::tagsIn)
 
     fun hasTag(note: Record, tag: String) = tagsOf(note).any { it.equals(tag, ignoreCase = true) }
+    fun countTag(tag: String) = all().count { hasTag(it, tag) }
     fun tags(): List<String> = list().flatMap(::tagsOf).distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER)
 
     // words: see searchWords
@@ -303,6 +304,66 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
             note.id to mapOf("tags" to (note.list("tags") + tags).distinctBy { it.lowercase() })
         }
     )
+
+    // What became of a tag: how many notes were changed, how many still have it, and the way back
+    class Renamed(val changed: Int, val left: Int, val undo: () -> Unit)
+
+    // Gives a tag another name in every note outside of the bin, also where it is written in a text. to: empty takes it
+    // away. Notes that are read only keep it, and so do the texts of shared notes: others read them too.
+    fun renameTag(from: String, to: String): Renamed {
+        val isIt = { tag: String -> tag.lowercase() == from.lowercase() }
+        val written = if (canWriteTag(to)) to else ""
+        val before = entries
+        val titles = mutableListOf<Pair<String, String>>()
+        val changes = mutableListOf<Pair<String, Map<String, Any?>>>()
+        var count = 0
+        var left = 0
+        for (note in records("note").filter { it.number("trashed") == 0L }) {
+            val places = (listOf(note to "title", note to "body") + rows(note.id).map { it to "text" })
+                .filter { (record, name) -> tagsIn(record.text(name)).any(isIt) }
+            val tags = note.list("tags")
+            val isTagged = tags.any(isIt)
+            if (!isTagged && places.isEmpty()) {
+                continue
+            }
+            val canWrite = !isShared(note.id)
+            if (note.flag("readOnly") || (!isTagged && !canWrite)) {
+                left++
+                continue
+            }
+            count++
+            // A name that can't be written in a text gets its place next to it
+            val extra = if (canWrite && places.isNotEmpty() && written.isEmpty()) listOf(to) else emptyList()
+            val values = mutableMapOf<String, Any?>("tags" to (tags.map { if (isIt(it)) to else it } + extra).filter { it.isNotEmpty() }.distinctBy { it.lowercase() })
+            if (canWrite) {
+                for ((record, name) in places) {
+                    val renamed = renameTagIn(record.text(name), from, written)
+                    if (record.id == note.id) values[name] = renamed else changes += record.id to mapOf(name to renamed)
+                    if (name == "title") {
+                        titles += record.text(name) to renamed
+                    }
+                }
+            } else if (places.isNotEmpty()) {
+                left++
+            }
+            changes += note.id to values
+        }
+        updateEach(changes)
+        titles.forEach { (old, now) -> renameLinks(old, now) }
+        // Also the links that followed, and what is one's own about a shared note
+        val fields = entries.values.filter { it.record !== before[it.record.id]?.record }.flatMap { entry ->
+            listOf("tags", "title", "body", "text").mapNotNull { name ->
+                val now = entry.record.f[name]?.value
+                val old = before[entry.record.id]?.record?.f?.get(name)?.value
+                if (now == old) null else Triple(entry.record.id, name, now to (old ?: json(if (name == "tags") emptyList<String>() else "")))
+            }
+        }
+        return Renamed(count, left) {
+            // What was changed again meanwhile stays
+            val back = fields.filter { (id, name, values) -> entries[id]?.record?.f?.get(name)?.value == values.first }
+            put(back.groupBy { it.first }.mapNotNull { (id, list) -> changed(id, list.associate { it.second to it.third.second }) })
+        }
+    }
 
     // Moves rows to another note of the same type. rows: their ids, each with its order there; null = at the end. Returns
     // the same for the way back, without those that could not be moved: a list may be changed, in the bin or gone by now.

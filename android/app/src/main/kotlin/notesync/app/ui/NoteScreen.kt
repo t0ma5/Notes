@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import notesync.app.NotesApp
 import notesync.app.R
 import notesync.app.data.CHECKLIST
 import notesync.app.data.COUNTER
@@ -80,6 +82,16 @@ import notesync.app.data.Notes
 import notesync.app.data.Record
 import notesync.app.data.TEXT
 import notesync.app.data.rowsIn
+
+// For a list in the shop, with the hands full
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
 
 @Composable
 fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope, messages: Messages, finish: MutableState<() -> Unit>, onShare: () -> Unit, onOpen: (id: String) -> Unit, onClose: () -> Unit) {
@@ -177,6 +189,9 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
     }
     BackHandler(onBack = close)
     val context = LocalContext.current
+    if (type == CHECKLIST && (context.applicationContext as NotesApp).screenOn) {
+        KeepScreenOn()
+    }
     val addImages = { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             scope.launch { context.addImages(notes, id, uris, messages) }

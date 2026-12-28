@@ -7,7 +7,8 @@
 // themselves about the note, such as the pin.
 import { decryptRecord, deriveKeys, encryptRecord, fromBase64Url, newVaultKey, sha256, toBase64Url, toHex } from './crypto.js'
 import {
-  checkRecord, compareOrder, getField, isGone, linkName, mergeRecords, mergeText, newId, nextTime, orderBetween, rowsIn, sameRecord, stampDevice, withFields
+  canWriteTag, checkRecord, compareOrder, getField, isGone, linkName, mergeRecords, mergeText, newId, nextTime, orderBetween, renameTagIn, rowsIn, sameRecord,
+  stampDevice, tagsIn, withFields
 } from './records.js'
 import { readContents } from './versions.js'
 
@@ -294,19 +295,20 @@ export class Engine {
 
   // [id, values] of several records, saved in one go
   async updateEach(list) {
-    const changed = []
-    for (const [id, values] of list) {
-      const { space, record } = this.state.entries[id] ?? {}
-      if (space && record.kind === 'note') {
-        const [own, shared] = split(values)
-        changed.push(...this.#change(space, own), ...this.#change(id, shared))
-      } else {
-        changed.push(...this.#change(id, values))
-      }
-    }
+    const changed = list.flatMap(([id, values]) => this.#changeView(id, values))
     if (changed.length > 0) {
       await this.save(changed)
     }
+  }
+
+  // Like #change, but what is one's own about a shared note goes where that lies
+  #changeView(id, values) {
+    const { space, record } = this.state.entries[id] ?? {}
+    if (!space || record.kind !== 'note') {
+      return this.#change(id, values)
+    }
+    const [own, shared] = split(values)
+    return [...this.#change(space, own), ...this.#change(id, shared)]
   }
 
   // Adds tags to several notes. Those that are read only stay as they are.
@@ -316,6 +318,69 @@ export class Engine {
       const all = Map.groupBy([...getField(note, 'tags') ?? [], ...tags], tag => tag.toLowerCase())
       return [note.id, { tags: [...all.values()].map(([tag]) => tag) }]
     }))
+  }
+
+  // Gives a tag another name in every note outside of the bin, also where it is written in a text. to: '' takes it away.
+  // Notes that are read only keep it, and so do the texts of shared notes: others read them too.
+  // Resolves to { changed, left, undo }: how many notes were changed, and how many still have it.
+  async renameTag(from, to) {
+    const isIt = tag => tag.toLowerCase() === from.toLowerCase()
+    const written = to && canWriteTag(to) ? to : ''
+    const rows = Map.groupBy(this.records('item'), row => getField(row, 'note'))
+    const before = new Map(Object.entries(this.state.entries).map(([id, { record }]) => [id, record]))
+    const ids = new Set()
+    const change = (id, values) => this.#changeView(id, values).forEach(changed => ids.add(changed))
+    const titles = []
+    let [changed, left] = [0, 0]
+    // No await before the save: an edit can't slip in between
+    for (const note of this.records('note').filter(note => !getField(note, 'trashed'))) {
+      const places = [[note, 'title'], [note, 'body'], ...(rows.get(note.id) ?? []).map(row => [row, 'text'])]
+        .filter(([record, name]) => tagsIn(getField(record, name) ?? '').some(isIt))
+      const tags = getField(note, 'tags') ?? []
+      const isTagged = tags.some(isIt)
+      if (!isTagged && places.length === 0) {
+        continue
+      }
+      const canWrite = !this.isShared(note.id)
+      if (getField(note, 'readOnly') || (!isTagged && !canWrite)) {
+        left++
+        continue
+      }
+      changed++
+      if (canWrite) {
+        for (const [record, name] of places) {
+          const text = getField(record, name)
+          const renamed = renameTagIn(text, from, written)
+          change(record.id, { [name]: renamed })
+          if (name === 'title') {
+            titles.push([text, renamed])
+          }
+        }
+      } else if (places.length > 0) {
+        left++
+      }
+      // A name that can't be written in a text gets its place next to it
+      const all = [...tags.map(tag => isIt(tag) ? to : tag), ...(canWrite && places.length > 0 && !written ? [to] : [])].filter(Boolean)
+      change(note.id, { tags: [...Map.groupBy(all, tag => tag.toLowerCase()).values()].map(([tag]) => tag) })
+    }
+    titles.forEach(([old, now]) => this.#relink(old, now).forEach(id => ids.add(id)))
+    const fields = [...ids].flatMap(id => {
+      const now = this.state.entries[id].record
+      return ['tags', 'title', 'body', 'text'].filter(name => now.f[name]?.[1] !== before.get(id).f[name]?.[1])
+        .map(name => [id, name, now.f[name][0], before.get(id).f[name]?.[0] ?? (name === 'tags' ? [] : '')])
+    })
+    if (ids.size > 0) {
+      await this.save([...ids])
+    }
+    const undo = async () => {
+      // What was changed again meanwhile stays
+      const back = fields.filter(([id, name, now]) => JSON.stringify(this.state.entries[id]?.record.f[name]?.[0]) === JSON.stringify(now))
+        .flatMap(([id, name, , old]) => this.#change(id, { [name]: old }))
+      if (back.length > 0) {
+        await this.save([...new Set(back)])
+      }
+    }
+    return { changed, left, undo }
   }
 
   // Moves rows to another note of the same type. rows: { id, order } each; without an order they go to the end. Resolves
@@ -452,11 +517,19 @@ export class Engine {
 
   // Links follow a note that got a new title. Not in shared notes: there they may mean a note of someone else.
   async renameLinks(oldTitle, newTitle) {
+    // No await before the save: an edit can't slip in between
+    const ids = this.#relink(oldTitle, newTitle)
+    if (ids.length > 0) {
+      await this.save(ids)
+    }
+  }
+
+  // Returns the ids that need saving
+  #relink(oldTitle, newTitle) {
     const [from, to] = [linkName(oldTitle), linkName(newTitle)]
     if (!from || !to || from === to || this.findByTitle(from)) {
-      return
+      return []
     }
-    // No await before the save: an edit can't slip in between
     const ids = []
     for (const note of this.records('note')) {
       const body = getField(note, 'body') ?? ''
@@ -465,9 +538,7 @@ export class Engine {
         ids.push(...this.#change(note.id, { body: changed }))
       }
     }
-    if (ids.length > 0) {
-      await this.save(ids)
-    }
+    return ids
   }
 
   // Sharing. Whoever has the key of a shared note can read and change it.

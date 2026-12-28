@@ -64,6 +64,31 @@ export function askReminder(engine, id, onSet) {
     h('button', { className: 'text-button primary' }, 'Set'))))
 }
 
+// Another name for a tag, or none. count: how many notes have it. onSet(name): '' takes it away.
+export function askTag(tag, count, onSet) {
+  const field = h('input', { type: 'text', autocomplete: 'off', value: tag })
+  const set = name => {
+    close()
+    onSet(name)
+  }
+  const close = showBox(h('form', {
+    onsubmit: event => {
+      event.preventDefault()
+      // Commas stand between tags
+      const name = field.value.replace(/[\s,]+/g, ' ').trim().replace(/^#\s*/, '')
+      name && name !== tag ? set(name) : close()
+    }
+  },
+  h('h2', {}, 'Edit tag'),
+  h('p', {}, `In ${count} ${count === 1 ? 'note' : 'notes'}. The new name also goes into the texts. The name of another tag puts both together. Remove takes the tag away and keeps the word.`),
+  labelled('Name', field),
+  h('div', { className: 'actions' },
+    button('Cancel', () => close()),
+    button('Remove', () => set('')),
+    h('button', { className: 'text-button primary' }, 'Rename'))))
+  field.select()
+}
+
 // Links between notes. onChoose gets the name of the chosen note.
 
 export function askNote(names, onChoose) {

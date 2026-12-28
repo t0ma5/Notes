@@ -79,6 +79,16 @@ class NotesApp : Application(), LinkStore {
             settings.edit().putBoolean("light", value).apply()
         }
 
+    private var screenOnState by mutableStateOf<Boolean?>(null)
+
+    // While a checklist is open. Off unless it was chosen: it needs more battery.
+    var screenOn: Boolean
+        get() = screenOnState ?: settings.getBoolean("screenOn", false)
+        set(value) {
+            screenOnState = value
+            settings.edit().putBoolean("screenOn", value).apply()
+        }
+
     // Goes on while the app is open, for the reminders
     var now by mutableLongStateOf(System.currentTimeMillis())
         private set
