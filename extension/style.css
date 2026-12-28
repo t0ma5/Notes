@@ -100,6 +100,7 @@ header {
 #sync-state { margin-inline-start: 12px; color: var(--muted); font-size: 11px; letter-spacing: .1em; white-space: nowrap; }
 #search { flex: 1; min-width: 0; margin-inline: 16px 4px; padding: 6px 0; border: 0; background: none; text-align: end; }
 #search:focus { outline: 0; }
+#search::-webkit-search-cancel-button { margin-inline-start: 10px; cursor: pointer; }
 #search::placeholder { color: var(--muted); }
 
 #chips { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-block: 4px 12px; }
