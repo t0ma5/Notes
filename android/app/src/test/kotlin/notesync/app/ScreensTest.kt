@@ -260,10 +260,13 @@ class ScreensTest {
     @Test
     fun `the sync window without a connection`() {
         fill()
+        rule.onNodeWithContentDescription("Sync now").assertDoesNotExist()
         // Nothing listens there
         rule.runOnIdle { MainScope().launch { app.sync!!.connect(makeCode("http://localhost:9")) } }
         rule.waitUntil(10_000) { app.sync!!.status.problem == Problem.OFFLINE }
         rule.onNodeWithText("Offline").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Sync now").assertIsDisplayed()
+        picture("offline")
         openSetting("Sync")
         // In the settings, and in the window above them
         rule.onAllNodesWithText("The server can’t be reached. Changes wait here.").assertCountEquals(2)
@@ -275,6 +278,7 @@ class ScreensTest {
         rule.onNodeWithText("Not connected. The notes are only on this phone.").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Offline").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Sync now").assertDoesNotExist()
         assertEquals(6, notes.list().size)
         assertEquals(null, app.code)
     }
@@ -304,6 +308,9 @@ class ScreensTest {
         rule.runOnUiThread {
             rule.activity.setContent { NotesTheme(false) { NotesScreens(notes, sync, null, {}, false) {} } }
         }
+        rule.onNodeWithContentDescription("Sync now").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Synced").fetchSemanticsNodes().isNotEmpty() }
+        picture("synced")
         rule.onNodeWithText("Work").performClick()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Share").performClick()

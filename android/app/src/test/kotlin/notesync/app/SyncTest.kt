@@ -407,14 +407,64 @@ class SyncTest {
         device.sync.connect(CODE)
         val requests = server.requests
         val id = device.addText("a")
-        delay(1_000)
+        delay(8_000)
         device.notes.update(id, "body" to "ab")
-        delay(1_500)
+        delay(9_000)
         assertEquals(requests, server.requests)
         while (device.notes.unsent().isNotEmpty()) {
             delay(100)
         }
         assertEquals(1, server.requests - requests)
+        // Nothing asks for news again and again
+        delay(60 * 60_000)
+        assertEquals(1, server.requests - requests)
+    }
+
+    @Test
+    fun `a sync takes along what waits for its pause`() = runTest {
+        val device = Device(server, backgroundScope)
+        device.sync.connect(CODE)
+        val requests = server.requests
+        device.addText("a")
+        device.sync.sync()
+        delay(60_000)
+        assertEquals(1, server.requests - requests)
+    }
+
+    @Test
+    fun `what could not be sent is tried again until it is there`() = runTest {
+        val device = Device(server, backgroundScope)
+        device.sync.connect(CODE)
+        val requests = server.requests
+        server.failure = IOException("no connection")
+        // Nothing to send: it can wait until somebody comes back
+        device.sync.sync()
+        assertEquals(Problem.OFFLINE, device.sync.status.problem)
+        server.failure = null
+        delay(60 * 60_000)
+        assertEquals(requests, server.requests)
+
+        server.failure = IOException("no connection")
+        device.addText("a")
+        device.sync.sync()
+        server.failure = null
+        delay(50_000)
+        assertEquals(requests, server.requests)
+        while (device.notes.unsent().isNotEmpty()) {
+            delay(1_000)
+        }
+        delay(60 * 60_000)
+        assertEquals(1, server.requests - requests)
+        assertNull(device.sync.status.problem)
+    }
+
+    @Test
+    fun `coming back syncs after a minute, or when the last sync failed`() {
+        val now = 1_000_000L
+        assertEquals(listOf(false, false, true), listOf(now, now - 59_999, now - 60_000).map { SyncStatus(it).isOld(now) })
+        assertEquals(listOf(true, false), listOf(Problem.OFFLINE, Problem.REFUSED).map { SyncStatus(now, it).isOld(now) })
+        // Never synced, and a clock that was set back
+        assertTrue(SyncStatus().isOld(now) && SyncStatus(now + 5_000).isOld(now))
     }
 
     private val friend = Device(server)

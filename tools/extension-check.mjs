@@ -181,13 +181,12 @@ try {
   const popup = await a.open('?popup')
   await popup.run(bodyOf('Plan') + "type(body, 'one\\ntwo\\nthree, from A')")
   await popup.close()
-  await wait(3500)
+  await wait(11_500)
   assert.match(await pageB.run(sync + bodyOf('Plan') + 'return body.value'), /from A$/)
   console.log('typed in a window that closed at once: arrives')
 
   // Open in B, changed in A, and typed on in B
-  await pageA.run(bodyOf('Plan') + "type(body, 'ONE\\ntwo\\nthree, from A')")
-  await wait(3000)
+  await pageA.run(bodyOf('Plan') + "type(body, 'ONE\\ntwo\\nthree, from A'); await wait(300); " + sync)
   await pageB.run("type($('#editor .body'), $('#editor .body').value + '\\nfour'); " + sync)
   assert.equal(await pageB.run("return $('#editor .body').value"), 'ONE\ntwo\nthree, from A\nfour')
   await pageA.run(sync)
@@ -197,10 +196,17 @@ try {
   await server.dispose()
   await pageA.run("button('Back').click(); type($('.add'), 'Eggs'); $('.add').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await wait(200); " + sync)
   assert.equal(await pageA.run("return $('#sync-state').textContent"), 'Offline')
+  const pressSync = "button('Sync now').click(); await wait(20); const turns = button('Sync now').ariaBusy; await until(() => button('Sync now').ariaBusy === 'false'); return [turns, $('#snackbar').textContent, $('#sync-state').textContent]"
+  assert.deepEqual((await pageA.run(pressSync)).slice(1), ['The server can’t be reached. Changes wait here.', 'Offline'])
   await pageA.picture('offline')
+  const minutes = () => a.runInBackground("chrome.alarms.get('retry').then(alarm => [{ name: String(alarm ? Math.ceil((alarm.scheduledTime - Date.now()) / 60_000) : 0), shortcut: '' }])")
+  console.log('alarm while a row is unsent:', JSON.stringify(await minutes()))
   server = await startServer([keys], join(folder, 'server'), Number(port))
-  await pageA.run(sync)
-  assert.equal(await pageA.run("return $('#sync-state').textContent"), '')
+  // As when somebody comes back to the window. It was offline, so that is enough.
+  await pageA.run("window.dispatchEvent(new Event('focus')); await until(() => $('#sync-state').textContent === '')")
+  console.log('alarm after it was sent:', JSON.stringify(await minutes()))
+  assert.deepEqual((await pageA.run(pressSync)).slice(1), ['Synced', ''])
+  await pageA.picture('synced')
   assert.deepEqual(await pageB.run(sync + "button('Back').click(); await wait(100); return [...document.querySelectorAll('.note .text')].map(e => e.textContent)"), ['Milk', 'Eggs'])
   console.log('server away and back: shown, and nothing lost')
 
