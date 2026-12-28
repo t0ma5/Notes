@@ -147,6 +147,10 @@ test('a tag gets another name everywhere, or goes, and comes back', async () => 
   await removed.undo()
   assert.deepEqual([look(text, 'tags'), look(field, 'tags')], [['at work'], ['new']])
   assert.equal((await device.renameTag('nowhere', 'x')).changed, 0)
+  // Only in the text: the field keeps its stamp, or it would win against a tag that another device adds
+  const { id } = await device.create('note', { type: 'text', title: '', body: '#alone' })
+  await device.renameTag('alone', 'other')
+  assert.deepEqual([look(id, 'body'), look(id, 'tags')], ['#other', undefined])
 })
 
 test('the reminders that are due are counted', async () => {

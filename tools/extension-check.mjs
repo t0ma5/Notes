@@ -283,6 +283,12 @@ try {
   // The four extras
   await pageA.run(sync)
   await a.runInBackground(`chrome.contextMenus.onClicked.dispatch({ menuItemId: 'selection', selectionText: 'Marked words', pageUrl: 'https://example.com/a' }, { id: -1, title: 'Example page' })`)
+  // The sync that follows doesn't take away the sign that it was saved, and that goes by itself
+  const sign = async () => (await a.runInBackground("chrome.action.getBadgeText({}).then(name => [{ name, shortcut: '' }])"))[0][0]
+  await wait(1200)
+  assert.equal(await sign(), '+1')
+  await wait(2500)
+  assert.equal(await sign(), '')
   assert.equal(await pageA.run(`await until(() => titles().includes('Example page')); ${bodyOf('Example page')} const text = body.value; button('Back').click(); await wait(100); return text`), 'https://example.com/a\n\n> Marked words')
 
   // A page with two images. The browser doesn't hand out the one from another address, so that one is taken off the screen.

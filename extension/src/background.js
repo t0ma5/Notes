@@ -125,7 +125,7 @@ async function syncOnce() {
     }
     // The windows may show an image that has just arrived
     engine.channel.postMessage('changed')
-    await showDue(dueIn(engine, Date.now()))
+    await countDue(engine)
     const problem = unreadable > 0 ? 'unreadable' : result.tooLong > 0 ? 'tooLong' : result.refused > 0 ? 'shareRefused' : null
     const now = Date.now()
     await setMeta('status', { time: now, tried: now, problem, admin: result.admin })
@@ -190,11 +190,14 @@ const sendChanges = () => inTurn(async () => {
   }
 })
 
-// The number on the icon. Open windows keep it right while something is changed in them.
+// The number on the icon. Open windows keep it right while something is changed in them. For a moment it says that
+// something was saved, and the sync that follows must not take that away.
+let savedTimer = null
+const countDue = async engine => savedTimer === null && showDue(dueIn(engine, Date.now()))
 const refreshDue = () => inTurn(async () => {
   const engine = await notes
   await engine.load()
-  await showDue(dueIn(engine, Date.now()))
+  await countDue(engine)
 })
 
 // The browser forgets it when it is closed, and when the extension is loaded again
@@ -287,10 +290,14 @@ async function saveFrom(info, tab) {
 
 async function saveAndShow(info, tab) {
   const saved = await saveFrom(info, tab).then(() => true, () => false)
+  clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => {
+    savedTimer = null
+    refreshDue()
+  }, 3000)
   await chrome.action.setBadgeBackgroundColor({ color: saved ? '#444444' : '#a03030' })
   await chrome.action.setBadgeTextColor({ color: '#ffffff' })
   await chrome.action.setBadgeText({ text: saved ? '+1' : '!' })
-  setTimeout(refreshDue, 3000)
   sync()
 }
 

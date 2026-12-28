@@ -133,6 +133,9 @@ fun ListScreen(
         if (inList && tag == null) {
             showing.tag = null
         }
+        if (tag == null) {
+            editTag = false
+        }
     }
     LaunchedEffect(startSearch) {
         if (startSearch) {
@@ -301,7 +304,7 @@ fun ListScreen(
             val renamed = notes.renameTag(tag, name)
             val kept = if (renamed.left > 0) resources.getQuantityString(R.plurals.tag_kept, renamed.left, renamed.left) else null
             if (renamed.changed == 0) {
-                kept?.let { messages.show(it) }
+                messages.show(kept ?: resources.getString(R.string.nothing_changed))
             } else {
                 showing.tag = name.ifEmpty { null }
                 val text = resources.getQuantityString(if (name.isEmpty()) R.plurals.tag_removed else R.plurals.tag_renamed, renamed.changed, renamed.changed)

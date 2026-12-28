@@ -560,6 +560,11 @@ class DataTest {
         removed.undo()
         assertEquals(listOf("at work") to listOf("new"), notes.get(text)!!.list("tags") to notes.get(field)!!.list("tags"))
         assertEquals(0, notes.renameTag("nowhere", "x").changed)
+        // Only in the text: the field keeps its stamp, or it would win against a tag that another device adds
+        val alone = make(TEXT, "body" to "#alone")
+        val stamp = notes.get(alone)!!.f.getValue("tags").stamp
+        notes.renameTag("alone", "other")
+        assertEquals("#other" to stamp, notes.get(alone)!!.run { text("body") to f.getValue("tags").stamp })
     }
 
     @Test

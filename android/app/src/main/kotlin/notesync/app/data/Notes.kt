@@ -332,9 +332,13 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
                 continue
             }
             count++
+            val values = mutableMapOf<String, Any?>()
             // A name that can't be written in a text gets its place next to it
-            val extra = if (canWrite && places.isNotEmpty() && written.isEmpty()) listOf(to) else emptyList()
-            val values = mutableMapOf<String, Any?>("tags" to (tags.map { if (isIt(it)) to else it } + extra).filter { it.isNotEmpty() }.distinctBy { it.lowercase() })
+            val extra = listOf(to).filter { canWrite && places.isNotEmpty() && it.isNotEmpty() && written.isEmpty() }
+            // Else the field stays as it is: a new stamp would win against a tag that another device adds just now
+            if (isTagged || extra.isNotEmpty()) {
+                values["tags"] = (tags.map { if (isIt(it)) to else it } + extra).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+            }
             if (canWrite) {
                 for ((record, name) in places) {
                     val renamed = renameTagIn(record.text(name), from, written)

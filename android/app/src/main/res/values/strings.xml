@@ -260,6 +260,7 @@
         <item quantity="other">In %1$d notes. The new name also goes into the texts. The name of another tag puts both together. Remove takes the tag away and keeps the word.</item>
     </plurals>
     <string name="tag_name">Name</string>
+    <string name="nothing_changed">Nothing changed</string>
     <string name="rename">Rename</string>
     <plurals name="tag_renamed">
         <item quantity="one">Renamed in %1$d note</item>

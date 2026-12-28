@@ -360,8 +360,12 @@ export class Engine {
         left++
       }
       // A name that can't be written in a text gets its place next to it
-      const all = [...tags.map(tag => isIt(tag) ? to : tag), ...(canWrite && places.length > 0 && !written ? [to] : [])].filter(Boolean)
-      change(note.id, { tags: [...Map.groupBy(all, tag => tag.toLowerCase()).values()].map(([tag]) => tag) })
+      const isAdded = canWrite && places.length > 0 && to && !written
+      // Else the field stays as it is: a new stamp would win against a tag that another device adds just now
+      if (isTagged || isAdded) {
+        const all = [...tags.map(tag => isIt(tag) ? to : tag), ...(isAdded ? [to] : [])].filter(Boolean)
+        change(note.id, { tags: [...Map.groupBy(all, tag => tag.toLowerCase()).values()].map(([tag]) => tag) })
+      }
     }
     titles.forEach(([old, now]) => this.#relink(old, now).forEach(id => ids.add(id)))
     const fields = [...ids].flatMap(id => {
