@@ -1,7 +1,9 @@
 package notesync.app.widget
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,21 +43,20 @@ class AddActivity : ComponentActivity() {
     private val app get() = application as NotesApp
     private var typed by mutableStateOf("")
 
-    // Null when it was deleted or made read only meanwhile
-    private fun list(): Record? {
+    private fun note(): Record? {
         val notes = app.notes ?: return null
-        val id = intent.getStringExtra(OPEN_NOTE)?.let(notes::current) ?: return null
-        return notes.get(id)?.takeIf(::canAddRows)
+        return intent.getStringExtra(OPEN_NOTE)?.let(notes::current)?.let(notes::get)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         typed = savedInstanceState?.getString(TYPED).orEmpty()
         setContent {
             NotesTheme(app.light) {
                 val notes = app.notes
-                val list = list()
+                // Null when it was deleted or made read only meanwhile
+                val list = note()?.takeIf(::canAddRows)
                 if (notes != null && list == null) {
                     LaunchedEffect(Unit) { finish() }
                 }
@@ -86,7 +87,8 @@ class AddActivity : ComponentActivity() {
         if (isChangingConfigurations) {
             return
         }
-        list()?.let { app.notes?.addRows(it.id, typed) }
+        // Also when it became a text meanwhile: then it goes to its end
+        note()?.takeIf { it.number("trashed") == 0L && !it.flag("readOnly") }?.let { app.notes?.addRows(it.id, typed) }
         typed = ""
         if (app.notes?.unsent()?.isNotEmpty() == true) {
             app.syncNow()

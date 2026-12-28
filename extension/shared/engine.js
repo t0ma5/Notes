@@ -379,6 +379,29 @@ export class Engine {
     await this.updateAll([...this.#contentOf(id).map(record => record.id), id], { gone: true })
   }
 
+  // Rows of one list. Returns what brings them back, also when the list was closed meanwhile and went away because nothing
+  // was left in it.
+  async deleteRows(ids) {
+    const rows = ids.map(id => this.get(id)).filter(row => row && !isGone(row)).map(valuesOf)
+    const noteId = rows[0]?.note
+    const note = this.get(noteId)
+    const values = note && valuesOf(note)
+    const canGoAway = values && !values.title && !values.body && !this.isShared(noteId)
+    await this.updateAll(ids, { gone: true })
+    return async () => {
+      let target = this.get(noteId)
+      if (!target || isGone(target)) {
+        if (!canGoAway) {
+          return
+        }
+        target = await this.create('note', values)
+      } else if (getField(target, 'trashed') && !values.trashed) {
+        await this.update(noteId, { trashed: 0 })
+      }
+      await this.createAll('item', rows.map(row => ({ ...row, note: target.id })))
+    }
+  }
+
   // A note that was left empty is not worth keeping. One that was never sent goes for good. One that the server has may
   // have been written into on another device by now, so it goes to the bin, where that would still be found.
   // Returns whether it was empty.

@@ -572,6 +572,37 @@ test('Markdown reads odd and long texts quickly', () => {
   assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`)
 })
 
+test('deleted rows come back, also when their empty list went away meanwhile', async () => {
+  const pc = makeDevice(await makeServer())
+  const list = async values => {
+    const { id } = await pc.addNote('checklist', values)
+    await pc.createAll('item', ['a', 'b'].map((text, i) => ({ note: id, text, done: true, order: String(i + 1) })))
+    return [id, pc.records('item').filter(row => getField(row, 'note') === id).map(row => row.id)]
+  }
+  const all = () => pc.records('note').map(note => [getField(note, 'title'), getField(note, 'trashed'), pc.records('item').filter(row => getField(row, 'note') === note.id).map(row => getField(row, 'text')).sort()])
+  // Never sent: it is gone for good when it is closed
+  const [id, rows] = await list({})
+  const bringBack = await pc.deleteRows(rows)
+  assert.equal(await pc.discardEmpty(id), true)
+  assert.deepEqual(all(), [])
+  await bringBack()
+  assert.deepEqual(all(), [['', 0, ['a', 'b']]])
+  // Sent: it goes to the bin
+  await pc.sync()
+  const again = await pc.deleteRows(pc.records('item').map(row => row.id))
+  await pc.discardEmpty(pc.records('note')[0].id)
+  assert.ok(all()[0][1] > 0)
+  await again()
+  assert.deepEqual(all(), [['', 0, ['a', 'b']]])
+  // One with a title was deleted by somebody, not because it was empty
+  await pc.delete(pc.records('note')[0].id)
+  const [titled, both] = await list({ title: 'List' })
+  const late = await pc.deleteRows(both)
+  await pc.delete(titled)
+  await late()
+  assert.deepEqual([all(), pc.records('item')], [[], []])
+})
+
 test('something new from a page brings its note back from the archive', async () => {
   const pc = makeDevice(await makeServer())
   const clip = clipToNote({ selection: 'words', page: { title: 'Page', url: 'https://example.com/a' } })

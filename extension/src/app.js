@@ -1,5 +1,5 @@
 import { cleanImages } from '../shared/images.js'
-import { compareOrder, doneLike, getField, hasWords, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
+import { compareOrder, doneLike, getField, hasWords, isGone, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
 import { importBackup, LOCKED, needsPassword, openTomatoBackup } from './backup.js'
 import { ask, clearMessage, h, icon, iconButton, makeSortable, openMenu, placeMessage, showMessage } from './dom.js'
 import { askMove, askNote, askReminder, backupIfDue, convertNote, isDue, remindTime, showVersions } from './extras.js'
@@ -139,12 +139,16 @@ const pasteRows = noteId => async event => {
 // For the squares of a text: ticks the task on that line
 const tickTask = id => (line, done) => change(id, { body: setTask(getField(engine.get(id), 'body') ?? '', line, done) })
 
-async function deleteRows(rows) {
-  const values = rows.map(row => Object.fromEntries(Object.entries(row.f).map(([name, [value]]) => [name, value])))
-  await engine.updateAll(rows.map(row => row.id), { gone: true })
+async function deleteRows(all) {
+  // A second click on the same row comes before it is away
+  const ids = all.filter(id => !isGone(engine.get(id)))
+  if (ids.length === 0) {
+    return
+  }
+  const bringBack = await engine.deleteRows(ids)
   refresh()
-  showMessage(rows.length === 1 ? 'Row deleted' : `${rows.length} rows deleted`, async () => {
-    await engine.createAll('item', values)
+  showMessage(ids.length === 1 ? 'Row deleted' : `${ids.length} rows deleted`, async () => {
+    await bringBack()
     refresh()
   })
 }
@@ -902,7 +906,7 @@ function buildRow(row) {
     h('span', { className: 'handle', title: 'Drag to move, or Alt+Up and Alt+Down in the text' }, icon('handle')),
     box, text,
     ...(box ? [] : counterButtons(row)),
-    iconButton('close', 'Delete row', () => deleteRows([engine.get(id)]), 'icon small'))
+    iconButton('close', 'Delete row', () => deleteRows([id]), 'icon small'))
   return { element, text, box }
 }
 
@@ -997,7 +1001,7 @@ function noteMenu(id) {
       await engine.updateAll(done.map(row => row.id), { done: false })
       refresh()
     }],
-    done.length > 0 && !readOnly && ['Delete done rows', () => deleteRows(done)],
+    done.length > 0 && !readOnly && ['Delete done rows', () => deleteRows(done.map(row => row.id))],
     null,
     isArchived(note) ? ['Unarchive', () => setArchived([id], false)] : ['Archive', async () => {
       // One that is still empty is deleted

@@ -340,12 +340,21 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
         return back
     }
 
-    // Returns what brings the row back
+    // Rows of one list. Returns what brings them back, also when the list was closed meanwhile and went away because
+    // nothing was left in it.
     fun deleteRows(ids: List<String>): () -> Unit {
         val old = ids.mapNotNull { entries[it] }.filter { !it.record.isGone }
+        val noteId = old.firstOrNull()?.record?.text("note").orEmpty()
+        val note = get(noteId)
+        val canGoAway = note != null && note.text("title").isEmpty() && note.text("body").isEmpty() && !isShared(noteId)
         update(ids, "gone" to true)
-        return {
-            put(old.map { Entry(Record(newId(), "item").with(it.record.f.mapValues { field -> field.value.value }, clock), space = it.space) })
+        return undo@{
+            val target = current(noteId) ?: if (note != null && canGoAway) create("note", note.f.mapValues { it.value.value }).id else return@undo
+            if (note?.number("trashed") == 0L && get(target)?.number("trashed") != 0L) {
+                update(target, "trashed" to 0)
+            }
+            val space = entries[target]?.space
+            put(old.map { Entry(Record(newId(), "item").with(it.record.f.mapValues { field -> field.value.value } + ("note" to target), clock), space = space) })
         }
     }
 

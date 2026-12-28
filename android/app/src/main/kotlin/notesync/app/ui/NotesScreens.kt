@@ -165,10 +165,10 @@ fun NotesScreens(
                 if (id != null && id != openId) {
                     finishNote.value()
                     isNew = false
-                    showing.reset()
                     cameFrom = emptyList()
                     openId = id
                 }
+                showing.reset()
                 onOpened()
             }
         }
@@ -203,6 +203,7 @@ fun NotesScreens(
                         // Unless something else was opened meanwhile
                         if (openId == before) {
                             isNew = false
+                            // The new note has no tag, so a chosen one would hide it
                             showing.reset()
                             openId = it
                         }

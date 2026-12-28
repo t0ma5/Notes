@@ -117,6 +117,12 @@ fun ListScreen(
     var askTags by rememberSaveable { mutableStateOf(false) }
     val tags = notes.tags()
     val tag = tags.find { it.equals(showing.tag, ignoreCase = true) }?.takeIf { inList }
+    LaunchedEffect(inList, tag) {
+        // The last note with it lost it. It must not filter again by itself when some note gets it later.
+        if (inList && tag == null) {
+            showing.tag = null
+        }
+    }
     LaunchedEffect(startSearch) {
         if (startSearch) {
             place = Place.LIST

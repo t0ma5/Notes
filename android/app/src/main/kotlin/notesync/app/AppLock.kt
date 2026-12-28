@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.withResumed
 import notesync.app.ui.Caps
 import notesync.app.ui.LineButton
+import notesync.app.widget.AddActivity
 
 // Choosing an image leaves the app for a moment and must not lock it
 private const val LOCK_AFTER = 60_000L
@@ -69,14 +70,15 @@ class AppLock(private val app: Application) : Application.ActivityLifecycleCallb
         }
     }
 
+    // The box of a widget is no visit: it shows no notes, and must not give the app another minute
     override fun onActivityStarted(activity: Activity) {
-        if (shown++ == 0) {
+        if (activity !is AddActivity && shown++ == 0) {
             comeBack()
         }
     }
 
     override fun onActivityStopped(activity: Activity) {
-        if (--shown == 0) {
+        if (activity !is AddActivity && --shown == 0) {
             leftAt = SystemClock.elapsedRealtime()
         }
     }

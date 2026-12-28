@@ -346,6 +346,26 @@ class DataTest {
     }
 
     @Test
+    fun `deleted rows come back when their empty list went away meanwhile`() {
+        val id = notes.addNote(CHECKLIST, null)
+        notes.addRows(id, "a\nb")
+        val bringBack = notes.deleteRows(notes.rows(id).map { it.id })
+        notes.deleteIfEmpty(id)
+        assertTrue(notes.list().isEmpty())
+        bringBack()
+        assertEquals(listOf("a", "b"), texts(notes.list().single().id))
+        // One with a title was deleted by somebody, not because it was empty
+        val other = notes.addNote(CHECKLIST, null)
+        notes.update(other, "title" to "List")
+        notes.addRows(other, "c")
+        val late = notes.deleteRows(notes.rows(other).map { it.id })
+        notes.delete(listOf(other))
+        late()
+        assertEquals(1, notes.list().size)
+        assertTrue(notes.rows(other).isEmpty())
+    }
+
+    @Test
     fun `the archive is neither the list nor the bin`() {
         val plan = notes.addNote(TEXT, "work")
         notes.update(plan, "title" to "Plan", "pinned" to true)
