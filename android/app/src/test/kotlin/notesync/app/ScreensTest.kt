@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -686,6 +687,24 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Work").assertIsDisplayed()
         rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the chosen tag is in sight after a note`() {
+        rule.runOnIdle {
+            for (i in 1..12) {
+                notes.update(notes.addNote(TEXT, "category $i"), "title" to "Note $i")
+            }
+            notes.update(notes.addNote(TEXT, "zoo"), "title" to "Animals")
+        }
+        rule.onNodeWithText("zoo").assertIsNotDisplayed()
+        rule.onNodeWithText("zoo").performScrollTo().performClick()
+        rule.onNodeWithText("Animals").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Note 1").assertDoesNotExist()
+        rule.onNodeWithText("zoo").assertIsDisplayed()
+        picture("tag-in-sight")
+        rule.onNodeWithText("All").assertIsNotDisplayed()
     }
 
     @Test

@@ -350,11 +350,20 @@ private fun Tags(tags: List<String>, chosen: String?, onChoose: (String?) -> Uni
     val colors = MaterialTheme.colorScheme
     Row(Modifier.page().horizontalScroll(rememberScrollState()).padding(horizontal = SidePadding - 8.dp)) {
         for (tag in listOf(null) + tags) {
+            val isOn = tag == chosen
+            val requester = remember { BringIntoViewRequester() }
+            LaunchedEffect(tag, isOn) {
+                // Back from a note, the row starts at its beginning again. It has its place after the next frame.
+                if (isOn) {
+                    withFrameNanos {}
+                    requester.bringIntoView()
+                }
+            }
             Box(
-                Modifier.selectable(tag == chosen, role = Role.Tab) { onChoose(tag) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+                Modifier.bringIntoViewRequester(requester).selectable(isOn, role = Role.Tab) { onChoose(tag) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
                 Alignment.Center,
             ) {
-                Caps(tag ?: stringResource(R.string.all), Modifier.lineBelow(tag == chosen), color = if (tag == chosen) colors.onSurface else colors.onSurfaceVariant)
+                Caps(tag ?: stringResource(R.string.all), Modifier.lineBelow(isOn), color = if (isOn) colors.onSurface else colors.onSurfaceVariant)
             }
         }
     }
