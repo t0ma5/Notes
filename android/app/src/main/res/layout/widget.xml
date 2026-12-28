@@ -45,8 +45,5 @@
         android:layout_height="48dp"
         android:layout_gravity="top|end"
         android:contentDescription="@string/add_row"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="11dp"
-        android:paddingBottom="13dp"
         android:src="@drawable/widget_add" />
 </FrameLayout>

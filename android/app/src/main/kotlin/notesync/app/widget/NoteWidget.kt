@@ -112,6 +112,8 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     // The + is beside the title, or beside the rows when there is no title
     val canAdd = note != null && canAddRows(note)
     views.setViewVisibility(R.id.widget_add, if (canAdd) View.VISIBLE else View.GONE)
+    val top = if (title.isEmpty()) 14 else 11
+    views.setViewPadding(R.id.widget_add, context.pixels(12), context.pixels(top), context.pixels(12), context.pixels(24 - top))
     views.setViewPadding(R.id.widget_title, context.pixels(14), context.pixels(6), context.pixels(if (canAdd) 48 else 14), 0)
     views.setViewPadding(R.id.widget_rows, 0, if (title.isEmpty()) context.pixels(6) else 0, if (canAdd && title.isEmpty()) context.pixels(34) else 0, context.pixels(8))
 

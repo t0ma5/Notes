@@ -246,7 +246,8 @@ class WidgetTest {
         val text = notes.addNote(TEXT, null)
         assertEquals(View.GONE, framed(place(text, Look.CLEAR)).findViewById<View>(R.id.widget_add).visibility)
         // Made read only meanwhile: it closes and adds nothing
-        ActivityScenario.launch<AddActivity>(intent).use { it.onActivity { activity -> run(); assertTrue(activity.isFinishing) } }
+        val late = Robolectric.buildActivity(AddActivity::class.java, intent).setup()
+        rule.waitUntil { late.get().isFinishing }
         assertEquals(5, notes.rows(list).size)
     }
 
