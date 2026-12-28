@@ -306,10 +306,12 @@ class DataTest {
         val (a, b, c) = notes.rows(id).map { it.id }
         notes.moveTo(c, listOf(c, a, b))
         assertEquals(listOf("c", "a", "b"), texts(id))
-        val bringBack = notes.deleteRow(a)
-        assertEquals(listOf("c", "b"), texts(id))
+        notes.update(a, "done" to true)
+        val bringBack = notes.deleteRows(listOf(a, c))
+        assertEquals(listOf("b"), texts(id))
         bringBack()
         assertEquals(listOf("c", "a", "b"), texts(id))
+        assertEquals(listOf(false, true, false), notes.rows(id).map { it.flag("done") })
         // The same key twice, as two devices can make it
         notes.update(notes.rows(id).map { it.id }, "order" to "V")
         val ids = notes.rows(id).map { it.id }

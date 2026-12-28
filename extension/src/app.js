@@ -139,12 +139,12 @@ const pasteRows = noteId => async event => {
 // For the squares of a text: ticks the task on that line
 const tickTask = id => (line, done) => change(id, { body: setTask(getField(engine.get(id), 'body') ?? '', line, done) })
 
-async function deleteRow(row) {
-  const values = Object.fromEntries(Object.entries(row.f).map(([name, [value]]) => [name, value]))
-  await engine.update(row.id, { gone: true })
+async function deleteRows(rows) {
+  const values = rows.map(row => Object.fromEntries(Object.entries(row.f).map(([name, [value]]) => [name, value])))
+  await engine.updateAll(rows.map(row => row.id), { gone: true })
   refresh()
-  showMessage('Row deleted', async () => {
-    await engine.create('item', values)
+  showMessage(rows.length === 1 ? 'Row deleted' : `${rows.length} rows deleted`, async () => {
+    await engine.createAll('item', values)
     refresh()
   })
 }
@@ -902,7 +902,7 @@ function buildRow(row) {
     h('span', { className: 'handle', title: 'Drag to move, or Alt+Up and Alt+Down in the text' }, icon('handle')),
     box, text,
     ...(box ? [] : counterButtons(row)),
-    iconButton('close', 'Delete row', () => deleteRow(engine.get(id)), 'icon small'))
+    iconButton('close', 'Delete row', () => deleteRows([engine.get(id)]), 'icon small'))
   return { element, text, box }
 }
 
@@ -997,12 +997,7 @@ function noteMenu(id) {
       await engine.updateAll(done.map(row => row.id), { done: false })
       refresh()
     }],
-    done.length > 0 && !readOnly && ['Delete done rows', async () => {
-      if (await ask({ title: `Delete ${done.length} ${done.length === 1 ? 'row' : 'rows'} for good?`, text: `${done.length === 1 ? 'It' : 'They'} can’t be brought back.`, action: 'Delete', danger: true })) {
-        await engine.updateAll(done.map(row => row.id), { gone: true })
-        refresh()
-      }
-    }],
+    done.length > 0 && !readOnly && ['Delete done rows', () => deleteRows(done)],
     null,
     isArchived(note) ? ['Unarchive', () => setArchived([id], false)] : ['Archive', async () => {
       // One that is still empty is deleted

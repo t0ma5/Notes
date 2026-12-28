@@ -10,6 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/preview_title"
+        android:drawableEnd="@drawable/widget_add"
         android:ellipsize="end"
         android:maxLines="1"
         android:minHeight="40dp"

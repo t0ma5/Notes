@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -89,8 +90,7 @@ private val LineStart = Regex("""^[#>\-*\s]+""")
 @Composable
 fun ListScreen(
     notes: Notes,
-    place: Place,
-    onPlace: (Place) -> Unit,
+    showing: Showing,
     listState: LazyListState,
     messages: Messages,
     files: BackupFiles,
@@ -106,20 +106,20 @@ fun ListScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    var place by showing::place
+    var words by showing::words
     val inBin = place == Place.BIN
     val inArchive = place == Place.ARCHIVE
     val inList = place == Place.LIST
-    var words by rememberSaveable { mutableStateOf<String?>(null) }
-    var chosenTag by rememberSaveable { mutableStateOf<String?>(null) }
     var toDelete by remember { mutableStateOf<List<String>>(emptyList()) }
     // The notes that are selected, or null while none can be
     var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var askTags by rememberSaveable { mutableStateOf(false) }
     val tags = notes.tags()
-    val tag = tags.find { it.equals(chosenTag, ignoreCase = true) }?.takeIf { inList }
+    val tag = tags.find { it.equals(showing.tag, ignoreCase = true) }?.takeIf { inList }
     LaunchedEffect(startSearch) {
         if (startSearch) {
-            onPlace(Place.LIST)
+            place = Place.LIST
             selected = null
             askTags = false
             words = ""
@@ -141,7 +141,7 @@ fun ListScreen(
     val chosen = selected?.filter { it in shown }
 
     BackHandler(!inList || words != null || selected != null) {
-        if (selected != null) selected = null else if (words != null) words = null else onPlace(Place.LIST)
+        if (selected != null) selected = null else if (words != null) words = null else place = Place.LIST
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -179,7 +179,8 @@ fun ListScreen(
                 }
             } else if (search != null) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
+                // Back from a note, the keyboard would cover what was found
+                LaunchedEffect(search.isEmpty()) { if (search.isEmpty()) focus.requestFocus() }
                 PlainField(
                     search, { words = it }, stringResource(R.string.search), Modifier.weight(1f).padding(start = SidePadding).focusRequester(focus),
                     stringResource(R.string.search), singleLine = true, keyboard = KeyboardOptions(imeAction = ImeAction.Search),
@@ -187,7 +188,7 @@ fun ListScreen(
                 IconAction(R.drawable.ic_close, stringResource(R.string.close_search), { words = null })
             } else {
                 if (!inList) {
-                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { onPlace(Place.LIST) }, Modifier.padding(start = 6.dp))
+                    IconAction(R.drawable.ic_back, stringResource(R.string.back), { place = Place.LIST }, Modifier.padding(start = 6.dp))
                 }
                 Caps(
                     stringResource(if (inBin) R.string.bin else if (inArchive) R.string.archive else R.string.notes),
@@ -212,8 +213,8 @@ fun ListScreen(
                     } else {
                         listOfNotNull(
                             Choice(R.string.select_notes) { selected = emptyList() }.takeIf { ids.size > 1 },
-                            Choice(R.string.archive) { onPlace(Place.ARCHIVE) },
-                            Choice(R.string.bin) { onPlace(Place.BIN) },
+                            Choice(R.string.archive) { place = Place.ARCHIVE },
+                            Choice(R.string.bin) { place = Place.BIN },
                             Choice(R.string.add_shared, action = onAddShared),
                             Choice(R.string.settings, action = onSettings),
                         )
@@ -222,7 +223,7 @@ fun ListScreen(
             }
         }
         if (tags.isNotEmpty() && inList) {
-            Tags(tags, tag) { chosenTag = it }
+            Tags(tags, tag) { showing.tag = it }
         }
         if (inList) {
             // The others come up once these are done. Also for a note in the archive: somebody asked for it.
@@ -284,6 +285,25 @@ fun ListScreen(
 }
 
 enum class Place { LIST, ARCHIVE, BIN }
+
+// What the list shows. Kept outside of it, so that a note leads back to the same place, search and tag.
+// words: null = not searching
+class Showing(place: Place = Place.LIST, words: String? = null, tag: String? = null) {
+    var place by mutableStateOf(place)
+    var words by mutableStateOf(words)
+    var tag by mutableStateOf(tag)
+
+    // For what comes from outside of the app
+    fun reset() {
+        place = Place.LIST
+        words = null
+        tag = null
+    }
+
+    companion object {
+        val Saver = listSaver<Showing, Any?>({ listOf(it.place, it.words, it.tag) }) { (place, words, tag) -> Showing(place as Place, words as String?, tag as String?) }
+    }
+}
 
 fun setArchived(notes: Notes, ids: List<String>, archived: Boolean, messages: Messages, resources: Resources) {
     notes.update(ids, "archived" to archived)

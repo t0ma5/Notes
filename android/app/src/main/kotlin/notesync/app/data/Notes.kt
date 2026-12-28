@@ -341,11 +341,12 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
     }
 
     // Returns what brings the row back
-    fun deleteRow(id: String): () -> Unit {
-        val values = get(id)?.f.orEmpty().mapValues { it.value.value }
-        val space = entries[id]?.space
-        update(id, "gone" to true)
-        return { create("item", values, space) }
+    fun deleteRows(ids: List<String>): () -> Unit {
+        val old = ids.mapNotNull { entries[it] }.filter { !it.record.isGone }
+        update(ids, "gone" to true)
+        return {
+            put(old.map { Entry(Record(newId(), "item").with(it.record.f.mapValues { field -> field.value.value }, clock), space = it.space) })
+        }
     }
 
     fun isEmpty(id: String): Boolean {

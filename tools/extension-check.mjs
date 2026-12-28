@@ -519,6 +519,13 @@ try {
     const offered = $('.offered', note()).textContent; $('.offered button', note()).click(); await wait(300)
     const rows = [...note().querySelectorAll('.row')].map(row => row.textContent); button('Two').click(); await wait(100); button('Unpin').click(); await wait(100); button('Back').click(); await wait(100)
     return [offered, rows, localStorage.getItem('draft-' + note().dataset.id)]`), ['oneBring back', ['one', 'two'], null])
+  // Done rows are deleted at once, and Undo brings them back as they were
+  assert.deepEqual(await kept.run(`const editor = $('#editor'); const rows = () => [...document.querySelectorAll('#editor .row')].map(row => [$('textarea', row).value, $('input', row).checked])
+    button('Two').click(); await wait(100); document.querySelectorAll('#editor .row input').forEach(box => box.click()); await wait(300)
+    const before = rows(); ${chooseMenu('More', 'Delete done rows')}await until(() => rows().length === 0); const text = $('#snackbar').textContent
+    button('Undo').click(); await until(() => rows().length === 2); const after = rows()
+    ${chooseMenu('More', 'Uncheck all')}await wait(200); button('Back').click(); await wait(100)
+    return [text, before, JSON.stringify(after) === JSON.stringify(before)]`), ['2 rows deletedUndo', [['one', true], ['two', true]], true])
   await kept.close()
 
   // From the address bar: the words are not in the address, and a name opens its note

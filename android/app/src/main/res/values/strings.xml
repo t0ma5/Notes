@@ -74,12 +74,11 @@
         <item quantity="one">Delete %1$d note for good?</item>
         <item quantity="other">Delete %1$d notes for good?</item>
     </plurals>
-    <plurals name="delete_rows">
-        <item quantity="one">Delete %1$d row for good?</item>
-        <item quantity="other">Delete %1$d rows for good?</item>
-    </plurals>
     <string name="moved_to_bin">Moved to the bin</string>
-    <string name="row_deleted">Row deleted</string>
+    <plurals name="rows_deleted">
+        <item quantity="one">Row deleted</item>
+        <item quantity="other">%1$d rows deleted</item>
+    </plurals>
     <string name="copied">Copied</string>
     <string name="password">Password</string>
     <string name="password_text">This backup is encrypted. Type its password.</string>

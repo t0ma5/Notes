@@ -109,7 +109,11 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     val title = if (note == null) context.getString(R.string.choose_note) else note.text("title")
     views.setTextViewText(R.id.widget_title, title)
     views.setViewVisibility(R.id.widget_title, if (title.isEmpty()) View.GONE else View.VISIBLE)
-    views.setViewPadding(R.id.widget_rows, 0, if (title.isEmpty()) context.pixels(6) else 0, 0, context.pixels(8))
+    // The + is beside the title, or beside the rows when there is no title
+    val canAdd = note != null && canAddRows(note)
+    views.setViewVisibility(R.id.widget_add, if (canAdd) View.VISIBLE else View.GONE)
+    views.setViewPadding(R.id.widget_title, context.pixels(14), context.pixels(6), context.pixels(if (canAdd) 48 else 14), 0)
+    views.setViewPadding(R.id.widget_rows, 0, if (title.isEmpty()) context.pixels(6) else 0, if (canAdd && title.isEmpty()) context.pixels(34) else 0, context.pixels(8))
 
     val open = if (note == null) {
         Intent(context, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
@@ -120,6 +124,8 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     val openIntent = PendingIntent.getActivity(context, widget, open, flags or PendingIntent.FLAG_IMMUTABLE)
     views.setOnClickPendingIntent(R.id.widget, openIntent)
     views.setOnClickPendingIntent(R.id.widget_title, openIntent)
+    val add = Intent(context, AddActivity::class.java).putExtra(OPEN_NOTE, note?.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    views.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(context, widget, add, flags or PendingIntent.FLAG_IMMUTABLE))
 
     // The rows of a list all share one intent, which each of them completes. So it has to be changeable.
     val changeable = flags or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0

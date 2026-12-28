@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
@@ -635,6 +636,49 @@ class ScreensTest {
         rule.onAllNodesWithContentDescription("Add a row").onFirst().performTextInput("send")
         rule.onNodeWithText("Bring back").performClick()
         rule.runOnIdle { assertTrue(notes.rows(list).none { it.text("text") == "Send invoice" && it.flag("done") }) }
+    }
+
+    @Test
+    fun `done rows are deleted at once and can be brought back`() {
+        fill()
+        val list = notes.findByTitle("Work")!!.id
+        val before = notes.rows(list).map { it.text("text") }
+        rule.runOnIdle { notes.update(notes.rows(list).drop(1).map { it.id }, "done" to true) }
+        rule.onNodeWithText("Work").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Delete done rows").performClick()
+        rule.onNodeWithText("${before.size - 1} rows deleted").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(1, notes.rows(list).size) }
+        rule.onNodeWithText("Undo").performClick()
+        rule.runOnIdle {
+            assertEquals(before, notes.rows(list).map { it.text("text") })
+            assertEquals(before.size - 1, notes.rows(list).count { it.flag("done") })
+        }
+    }
+
+    @Test
+    fun `a note leads back to the search and the tag it was found with`() {
+        fill()
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNode(hasSetTextAction() and hasContentDescription("Search")).performTextInput("umbrella")
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
+        rule.onNodeWithText("Work").assertDoesNotExist()
+        rule.onNode(hasSetTextAction() and hasText("umbrella")).assertIsNotFocused()
+        rule.onNodeWithContentDescription("Close search").performClick()
+        rule.onNodeWithText("Work").assertIsDisplayed()
+        rule.onNodeWithText("travel").performClick()
+        rule.onNodeWithText("Trip to Tampere").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Work").assertDoesNotExist()
+        // What comes from outside of the app leads to the whole list
+        val work = notes.findByTitle("Work")!!.id
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, Intent(app, MainActivity::class.java).putExtra(OPEN_NOTE, work)) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Work").assertIsDisplayed()
+        rule.onNodeWithText("Trip to Tampere").assertIsDisplayed()
     }
 
     @Test

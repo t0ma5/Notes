@@ -460,7 +460,7 @@ class SyncTest {
         assertEquals(listOf("home") to true, phone.notes.get(id)!!.run { list("tags") to flag("pinned") })
         assertEquals(listOf("theirs") to false, friend.notes.get(id)!!.run { list("tags") to flag("pinned") })
         // A row that is deleted and brought back stays in the shared note
-        val bringBack = friend.notes.deleteRow(friend.notes.rows(id).last().id)
+        val bringBack = friend.notes.deleteRows(listOf(friend.notes.rows(id).last().id))
         bringBack()
         syncGroup()
         assertEquals(listOf("Milk", "Eggs"), phone.notes.rows(id).map { it.text("text") })

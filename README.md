@@ -126,9 +126,11 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   reminders go on. In a shared note it is up to each person.
 - **Done rows come back:** type the beginning of a row that is ticked already, such as `mi` for `Milk`, and press Bring back
   below the field. Enter still adds what you typed.
+- **Done rows go at once:** menu of a checklist → Delete done rows. Undo at the bottom brings them all back, for 5 seconds.
 - **Rows to another list:** menu of a checklist or counter → Move rows.
 - **Search:** finds notes that have all the words, in any order and place. Capitals and accents make no difference, so
-  `aakkoset` finds `Ääkköset`. The places are marked in the list.
+  `aakkoset` finds `Ääkköset`. The places are marked in the list. A note
+  that was opened from there leads back to what was found, and to the tag that was chosen.
 - **From a text to a checklist and back:** note menu → Make it a checklist, or Make it a note. Each line becomes a row, and
   each row a task. Pin, tags, images, reminder and sharing stay.
 - **Tags:** write `#work` anywhere in a note, or use the field for tags under it. The filter above the list shows them.
@@ -167,7 +169,9 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 ## Android widget
 
 Long press on the home screen → Widgets → Note. It shows a note or a list, and scrolls when it is longer. In a
-list the square ticks a row; a tap on the text or the title opens the note. Long press → Reconfigure changes the note or the background (clear, glass, dark). It syncs every
+list the square ticks a row; a tap on the text or the title opens the note. The `+` of a checklist or counter opens a small
+field over the home screen: every Enter adds a row, and what is still typed is added when it closes. Done rows can be brought
+back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background (clear, glass, dark). It syncs every
 30 minutes, and after every tick.
 
 ## Licence

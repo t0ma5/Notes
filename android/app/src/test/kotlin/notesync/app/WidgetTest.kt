@@ -16,9 +16,14 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,6 +42,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import notesync.app.data.CHECKLIST
 import notesync.app.data.TEXT
+import notesync.app.widget.AddActivity
 import notesync.app.widget.Look
 import notesync.app.widget.NoteWidget
 import notesync.app.widget.TapActivity
@@ -193,6 +199,55 @@ class WidgetTest {
         assertEquals(View.VISIBLE, title())
         notes.update(list, "title" to "")
         assertEquals(View.GONE, title())
+    }
+
+    @Test
+    fun `the plus adds rows over the home screen`() {
+        val list = shopping()
+        val widget = place(list, Look.CLEAR)
+        fun plus() = framed(widget).findViewById<View>(R.id.widget_add)
+        assertEquals(View.VISIBLE, plus().visibility)
+        assertTrue(plus().hasOnClickListeners())
+        fun texts() = notes.rows(list).map { it.text("text") to it.flag("done") }
+        val intent = Intent(app, AddActivity::class.java).putExtra(OPEN_NOTE, list)
+        ActivityScenario.launch<AddActivity>(intent).use { scenario ->
+            rule.onNodeWithText("Shopping").assertIsDisplayed()
+            val field = rule.onNode(hasSetTextAction())
+            field.assertIsFocused().performTextInput("Eggs")
+            field.performImeAction()
+            rule.runOnIdle { assertEquals("Eggs" to false, texts().last()) }
+            field.performTextInput("bre")
+            rule.onNodeWithText("Bring back").assertIsDisplayed()
+            scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(image))
+                File(System.getProperty("screenshots")!!, "widget-add.png").apply { parentFile!!.mkdirs() }.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            rule.onNodeWithText("Bring back").performClick()
+            rule.runOnIdle { assertTrue(("Bread" to false) in texts()) }
+            // Rotated, what is typed stays. Left, it is added.
+            field.performTextInput("Salt")
+            scenario.recreate()
+            rule.onNode(hasSetTextAction() and hasText("Salt")).assertIsDisplayed()
+            assertEquals(4, notes.rows(list).size)
+            rule.onNodeWithText("Done").performClick()
+        }
+        run()
+        assertEquals(listOf("Eggs", "Salt"), notes.rows(list).takeLast(2).map { it.text("text") })
+        assertEquals(5, notes.rows(list).size)
+
+        // Without a title the plus is beside the rows. A text and a list that is read only have none.
+        notes.update(list, "title" to "")
+        picture(listOf(place(list, Look.DARK)), "widget-untitled")
+        assertEquals(View.VISIBLE, plus().visibility)
+        notes.update(list, "readOnly" to true)
+        assertEquals(View.GONE, plus().visibility)
+        val text = notes.addNote(TEXT, null)
+        assertEquals(View.GONE, framed(place(text, Look.CLEAR)).findViewById<View>(R.id.widget_add).visibility)
+        // Made read only meanwhile: it closes and adds nothing
+        ActivityScenario.launch<AddActivity>(intent).use { it.onActivity { activity -> run(); assertTrue(activity.isFinishing) } }
+        assertEquals(5, notes.rows(list).size)
     }
 
     @Test

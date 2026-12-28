@@ -1,6 +1,7 @@
 package notesync.app.ui
 
 import android.content.ClipData
+import android.content.res.Resources
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -93,7 +94,6 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
     var newRow by rememberSaveable(id) { mutableStateOf("") }
     // Tags are read when the field is left, so a half-typed one doesn't become a tag
     var newTags by rememberSaveable(id) { mutableStateOf<String?>(null) }
-    var askDeleteDone by remember { mutableStateOf(false) }
     var askLink by rememberSaveable { mutableStateOf(false) }
     val firstTitle = rememberSaveable(id) { note.text("title") }
     // Links get a new title when the note is closed
@@ -205,7 +205,7 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
                 stringResource(if (pinned) R.string.unpin else R.string.pin),
                 { notes.update(id, "pinned" to !pinned) },
             )
-            NoteMenu(notes, id, readOnly, done, messages, { askDeleteDone = true }, share, { showRemind = true }, { showVersions = true }, { pickImages.launch(PickVisualMediaRequest(ImageOnly)) }, { addImages(context.copiedImages()) }, { askLink = true }.takeIf { type == TEXT && !formatted }, convert.takeIf { canConvert }, startMove.takeIf { canMove }, archive, close)
+            NoteMenu(notes, id, readOnly, done, messages, share, { showRemind = true }, { showVersions = true }, { pickImages.launch(PickVisualMediaRequest(ImageOnly)) }, { addImages(context.copiedImages()) }, { askLink = true }.takeIf { type == TEXT && !formatted }, convert.takeIf { canConvert }, startMove.takeIf { canMove }, archive, close)
         }
         LazyColumn(
             Modifier.page().weight(1f),
@@ -338,12 +338,11 @@ fun NoteScreen(notes: Notes, note: Record, isNew: Boolean, scope: CoroutineScope
     if (showVersions) {
         VersionsBox(notes, id, messages) { showVersions = false }
     }
-    if (askDeleteDone) {
-        DeleteQuestion(R.plurals.delete_rows, done.size, { askDeleteDone = false }) {
-            notes.update(done.map { it.id }, "gone" to true)
-            askDeleteDone = false
-        }
-    }
+}
+
+private fun deleteRows(notes: Notes, ids: List<String>, messages: Messages, resources: Resources) {
+    val bringBack = notes.deleteRows(ids)
+    messages.show(resources.getQuantityString(R.plurals.rows_deleted, ids.size, ids.size), bringBack)
 }
 
 @Composable
@@ -353,7 +352,6 @@ private fun NoteMenu(
     readOnly: Boolean,
     done: List<Record>,
     messages: Messages,
-    onDeleteDone: () -> Unit,
     onShare: () -> Unit,
     onRemind: () -> Unit,
     onVersions: () -> Unit,
@@ -390,7 +388,7 @@ private fun NoteMenu(
             Choice(R.string.older_versions, action = onVersions).takeIf { !readOnly },
             Choice(R.string.read_only, readOnly, divider = readOnly) { notes.update(id, "readOnly" to !readOnly) },
             Choice(R.string.uncheck_all, divider = true) { notes.update(done.map { it.id }, "done" to false) }.takeIf { done.isNotEmpty() && !readOnly },
-            Choice(R.string.delete_done, action = onDeleteDone).takeIf { done.isNotEmpty() && !readOnly },
+            Choice(R.string.delete_done) { deleteRows(notes, done.map { it.id }, messages, resources) }.takeIf { done.isNotEmpty() && !readOnly },
             Choice(if (notes.get(id)?.flag("archived") == true) R.string.unarchive else R.string.archive, divider = true, action = onArchive),
             Choice(R.string.delete) {
                 onClose()
@@ -408,8 +406,7 @@ private fun NoteRow(notes: Notes, row: Record, type: String, readOnly: Boolean, 
     val resources = LocalResources.current
     val id = row.id
     val delete = {
-        val bringBack = notes.deleteRow(id)
-        messages.show(resources.getString(R.string.row_deleted), bringBack)
+        deleteRows(notes, listOf(id), messages, resources)
     }
     val index = ids.indexOf(id)
     fun swapped(with: Int) = ids.toMutableList().apply { add(with, removeAt(index)) }

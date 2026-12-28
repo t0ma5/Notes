@@ -308,26 +308,29 @@ fun Banner(data: SnackbarData) {
 }
 
 @Composable
-fun ActionBox(title: String, text: String, onClose: () -> Unit, actions: List<Action>, content: @Composable () -> Unit = {}) {
-    Dialog(onClose) {
-        Column(
-            Modifier
-                // Android measures a dialog at 320 dp first and then wider. If the box followed that,
-                // a text field in it would ask for a new layout without end.
-                .widthIn(max = 320.dp)
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            Arrangement.spacedBy(12.dp),
-        ) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            content()
-            FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) {
-                actions.forEach { LineButton(it.text, it.onClick, strong = it.strong, danger = it.danger) }
-            }
-        }
+fun ActionBox(title: String, text: String, onClose: () -> Unit, actions: List<Action>, content: @Composable () -> Unit = {}) = Dialog(onClose) {
+    ActionPanel(title, text, actions, content)
+}
+
+@Composable
+fun ActionPanel(title: String, text: String, actions: List<Action>, content: @Composable () -> Unit) = Column(
+    Modifier
+        // Android measures a dialog at 320 dp first and then wider. If the box followed that,
+        // a text field in it would ask for a new layout without end.
+        .widthIn(max = 320.dp)
+        .background(MaterialTheme.colorScheme.background)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        .verticalScroll(rememberScrollState())
+        .padding(24.dp),
+    Arrangement.spacedBy(12.dp),
+) {
+    Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+    if (text.isNotEmpty()) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
+    content()
+    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) {
+        actions.forEach { LineButton(it.text, it.onClick, strong = it.strong, danger = it.danger) }
     }
 }
 

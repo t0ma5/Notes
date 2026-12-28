@@ -73,6 +73,14 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+        <!-- The + of a widget -->
+        <activity
+            android:name=".widget.AddActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Notes.Over"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
         <!-- A button in the quick settings. Only Android itself may use it. -->
         <service
             android:name=".NewNoteTile"
