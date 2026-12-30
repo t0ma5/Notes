@@ -106,7 +106,8 @@ const style = `
   .phone { position: relative; padding: 9px; border-radius: 30px; background: #000; box-shadow: 0 18px 40px #0004; }
   .phone > * { display: block; width: var(--width); height: calc(var(--width) * 2); border-radius: 22px; }
   .home { position: relative; overflow: hidden; background: linear-gradient(170deg, #27343d, #54666b 45%, #a58b78 80%, #c9a98a); }
-  .home .widget { position: absolute; top: 60px; left: 5%; width: 90%; }
+  .home .widget { position: absolute; top: 34px; left: 5%; width: 90%; }
+  .home .widget + .widget { top: 222px; }
   .home .icon { position: absolute; bottom: 34px; left: 50%; width: 42px; margin-left: -21px; border-radius: 11px; }
   .home span { position: absolute; bottom: 16px; width: 100%; color: #fff; font-size: 9px; text-align: center; }
   .window { position: relative; width: 560px; height: 474px; overflow: hidden; border-radius: 8px; background: #fff; box-shadow: 0 18px 40px #0003; }
@@ -137,7 +138,9 @@ async function makePictures(screenshots) {
       $('#file').files = files.files; $('#file').dispatchEvent(new Event('change'))
       for (let i = 0; i < 100 && document.querySelectorAll('.note').length < 6; i++) await wait(50)
       if (document.querySelectorAll('.note').length !== 6) throw new Error('The demo notes are not there')
-      await wait(8000)`)
+      await wait(8000)
+      // There with a server only, and this page has none
+      $('#sync-now').hidden = false`)
     const popup = image(await app.picture())
     const icon = image(readFileSync(join(root, 'extension/icons/128.png')))
     const shot = name => readFileSync(join(screenshots, `${name}.png`))
@@ -145,10 +148,10 @@ async function makePictures(screenshots) {
     const lines = '<u></u>'.repeat(16)
     const browserWindow = `<div class="window"><div class="bar"><i></i><i></i><i></i><b></b><img src="${icon}"></div><div class="page">${lines}</div><img class="popup" src="${popup}"></div>`
     const sync = page(browserWindow + phone(screen(shot('readme-list')), 222), 'body { align-items: center; gap: 32px; height: 540px; }')
-    const home = `<div class="home"><img class="widget" src="${image(shot('readme-widget'))}"><img class="icon" src="${icon}"><span>Notes</span></div>`
+    const home = `<div class="home"><img class="widget" src="${image(shot('readme-widget'))}"><img class="widget" src="${image(shot('readme-widget-clear'))}"><img class="icon" src="${icon}"><span>Notes</span></div>`
     const figure = (content, text) => `<figure>${phone(content, 226)}<figcaption>${text}</figcaption></figure>`
     const phones = page(
-      figure(screen(shot('readme-checklist')), 'Checklists') + figure(screen(shot('readme-text')), 'Markdown') + figure(home, 'Widget'),
+      figure(screen(shot('readme-checklist')), 'Checklists') + figure(screen(shot('readme-text')), 'Markdown') + figure(home, 'Widgets'),
       'body { align-items: center; gap: 38px; height: 570px; }'
     )
     writeFileSync(join(target, 'sync.png'), await (await browser.open(sync, 880, 540)).picture())

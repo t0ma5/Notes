@@ -132,6 +132,17 @@ class ScreensTest {
     @Test
     fun `the pictures of the README`() {
         assertEquals(6, rule.runOnIdle { importBackup(notes, DEMO) })
+        // With a server that was just heard of, so the button for syncing is there
+        rule.runOnIdle {
+            app.code = makeCode("http://localhost:9")
+            app.status = SyncStatus(1, null)
+        }
+        val linked = Sync(notes, app, MainScope())
+        rule.runOnUiThread {
+            rule.activity.setContent { NotesTheme(false) { NotesScreens(notes, linked, null, {}, false) {} } }
+        }
+        rule.onNodeWithContentDescription("Sync now").assertIsDisplayed()
+        rule.onNodeWithText("Offline").assertDoesNotExist()
         picture("readme-list")
         rule.onNodeWithText("Shopping").performClick()
         rule.onNodeWithText("Done (2)").assertIsDisplayed()

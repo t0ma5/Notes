@@ -5,9 +5,9 @@ Notes and checklists that sync, encrypted, between an Android app and a browser 
 Both work on their own, without an account. To sync them you need a server of your own: a Cloudflare Worker, which fits
 the free plan (see [Deploy the server](#deploy-the-server)), or a pairing code from someone who has one.
 
-![The same notes in the toolbar window of the browser and in the Android app](docs/pictures/sync.png)
+![The same notes in the small window of the browser and in the Android app](docs/pictures/sync.png)
 
-![Three phones: a checklist, a text note with Markdown, and the widget on the home screen](docs/pictures/phone.png)
+![Three phones: a checklist, a text note with Markdown, and two widgets on the home screen, one like glass and one fully transparent](docs/pictures/phone.png)
 
 | Folder | What |
 |---|---|
@@ -187,7 +187,7 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 Long press on the home screen → Widgets → Note. It shows a note or a list, and scrolls when it is longer. In a
 list the square ticks a row; a tap on the text or the title opens the note. The `+` of a checklist or counter opens a small
 field over the home screen: every Enter adds a row, and what is still typed is added when it closes. Done rows can be brought
-back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background (clear, glass, dark). It syncs every
+back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background: clear, which is fully transparent and what it starts with, glass or dark. It syncs every
 30 minutes, and after every tick.
 
 ## Licence
