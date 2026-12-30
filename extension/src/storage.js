@@ -156,6 +156,11 @@ export async function openNotes(onChange, { isBackground = false } = {}) {
         if (copy) {
           put(copy.id, { record: copy, seq: 0, dirty: true, base: null })
         }
+        if (!isBackground && record.f.body?.[1] !== mine.record.f.body?.[1]) {
+          // Another text was stored meanwhile. It has to be in the field before the next key, which writes the whole
+          // field. Not in here: an error would undo the save.
+          queueMicrotask(onChange)
+        }
       }
     }
     for (const id of removed) {
