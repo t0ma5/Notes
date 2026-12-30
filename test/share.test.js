@@ -193,6 +193,40 @@ test('a share that does not work holds nothing up', async () => {
   assert.equal((await pc.sync()).unreadable, 1)
 })
 
+test('a shared note that is stuck holds nothing else up, and stops soon', async () => {
+  const { server, pc, phone, friend, id, syncAll } = await group()
+  const { vault } = await deriveKeys(pc.shareKey(id))
+  const sql = server.database(vault)
+  const rows = sql.exec('SELECT id, seq FROM records').toArray()
+  // Not below 0, and no two the same
+  sql.exec('UPDATE records SET seq = -seq')
+  await pc.update(id, { title: 'waits' })
+  await pc.create('note', { title: 'goes out' })
+  const before = server.requests
+  await assert.rejects(pc.sync(), /settle/)
+  assert.ok(server.requests - before <= 5, `${server.requests - before} requests`)
+  await phone.sync()
+  assert.ok(titles(phone).includes('goes out') && !titles(phone).includes('waits'))
+  for (const row of rows) {
+    sql.exec('UPDATE records SET seq = ? WHERE id = ?', row.seq, row.id)
+  }
+  await syncAll()
+  assert.ok(titles(friend).includes('waits'))
+})
+
+test('a new shared note and many old ones all get their turn', async () => {
+  const { server, pc, phone } = await group()
+  for (let i = 0; i < 45; i++) {
+    await pc.shareNote((await pc.create('note', { type: 'text', title: `s${i}`, body: 'x' })).id)
+  }
+  await pc.sync()
+  await phone.sync()
+  const before = server.requests
+  await pc.sync()
+  assert.equal(server.requests - before, 2)
+  assert.deepEqual(contents(pc), contents(phone))
+})
+
 test('someone in a shared note can not reach other notes', async () => {
   const { pc, friend, id, share } = await group()
   const mine = pc.records('note').find(note => getField(note, 'title') === 'Private')

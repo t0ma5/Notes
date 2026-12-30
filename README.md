@@ -70,8 +70,15 @@ Extension  ──┘                               └─ one object with the li
   - every 30 minutes with a widget on the home screen, about 48 requests a day
 - **Cost**: fits the free plan. A sync is one Worker request plus one for each object it needs. An image is one request to
   send, and one for each device that gets it. The free plan stores 5 GB, thousands of images.
-- **Firewall**: a rule on the domain should block every path that doesn't start with `/v1/`. Scanners then don't use up
-  Worker requests: `(http.host eq "<address>" and not starts_with(http.request.uri.path, "/v1/"))` → Block.
+- **Firewall**: a rule on the domain should block everything that can't be a sync or an image, so scanners don't use up Worker requests:
+
+  ```
+  (http.host eq "<address>" and not (starts_with(http.request.uri.path, "/v1/") and (
+    (http.request.method eq "POST" and len(http.request.uri.path) eq 41 and ends_with(http.request.uri.path, "/sync")) or
+    (http.request.method in {"GET" "PUT"} and len(http.request.uri.path) eq 63 and http.request.uri.path contains "/image/"))))
+  ```
+
+  → Block. The vaults can't be listed there: every person and every shared note has one.
 
 The exact format is in `docs/FORMAT.md`.
 

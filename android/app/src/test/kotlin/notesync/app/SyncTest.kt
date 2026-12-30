@@ -73,6 +73,11 @@ class FakeServer : Transport {
     var loseAnswers = 0
     var beforeAnswer: () -> Unit = {}
 
+    // As if its databases were from another time: what the devices built on is not there any more
+    fun shift(by: Long) = vaults.values.forEach { vault ->
+        vault.stored.keys.toList().forEach { id -> vault.stored[id] = vault.stored.getValue(id).let { (number, data) -> number + by to data } }
+    }
+
     fun reset() = vaults.replaceAll { _, old -> Vault(old.epoch + "+") }
 
     fun images() = vaults.values.flatMap { it.images.values }
@@ -777,6 +782,22 @@ class SyncTest {
         assertEquals(1, server.requests - requests)
         syncAll()
         assertEquals("b" to "", pc.notes.get(id)!!.run { text("body") to text("title") })
+    }
+
+    @Test
+    fun `a sync that gets nowhere stops soon`() = runBlocking {
+        connect()
+        val id = pc.addText("a")
+        syncAll()
+        pc.notes.update(id, "body" to "b")
+        server.shift(-1000)
+        val requests = server.requests
+        pc.sync.sync()
+        assertEquals(Problem.OFFLINE, pc.sync.status.problem)
+        assertTrue(server.requests - requests <= 4)
+        server.shift(1000)
+        syncAll()
+        assertEquals("b", phone.notes.get(id)!!.text("body"))
     }
 
     // Run by tools/cross-check.mjs, which plays the PC with the code of the extension and starts the real Worker

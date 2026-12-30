@@ -311,6 +311,50 @@ test('a sync without changes is one request', async () => {
   assert.equal(server.requests - before, 1)
 })
 
+test('a sync that gets nowhere stops soon, and later nothing is missing', async () => {
+  const { server, pc, phone, syncAll } = await pair()
+  const { id } = await pc.create('note', { type: 'text', title: 'a', body: 'x' })
+  await syncAll()
+  await pc.update(id, { title: 'b' })
+  const count = async work => {
+    const before = server.requests
+    await assert.rejects(work(), /settle/)
+    return server.requests - before
+  }
+  // Its database is one from before
+  const { seq } = server.sql.exec('SELECT seq FROM records').toArray()[0]
+  server.sql.exec('UPDATE records SET seq = 0')
+  assert.ok(await count(() => pc.sync()) <= 4)
+  server.sql.exec('UPDATE records SET seq = ?', seq)
+  // Another database with every answer, and one that always has more but never sends it
+  const { send } = pc
+  let epoch = 0
+  pc.send = async body => ({ ...await send(body), epoch: String(epoch++), changed: [], accepted: [] })
+  assert.equal(await count(() => pc.sync()), 2)
+  pc.send = send
+  await pc.sync()
+  pc.send = async body => ({ ...await send(body), more: true })
+  assert.equal(await count(() => pc.sync()), 1)
+  pc.send = send
+  await syncAll()
+  assert.equal(getField(phone.get(id), 'title'), 'b')
+})
+
+test('a record made here that the server has in a version nobody can read', async () => {
+  const { server, pc, phone, syncAll } = await pair()
+  await pc.create('note', { type: 'text', title: 'a' })
+  await syncAll()
+  const id = newId()
+  const { seq } = server.sql.exec('SELECT seq FROM vault').toArray()[0]
+  server.sql.exec('INSERT INTO records (id, seq, data) VALUES (?, ?, ?)', id, seq + 1, 'AAAA')
+  server.sql.exec('UPDATE vault SET seq = ?', seq + 1)
+  assert.equal((await pc.sync()).unreadable, 1)
+  await pc.create('note', { type: 'text', title: 'later' }, id)
+  await pc.sync()
+  await phone.sync()
+  assert.equal(getField(phone.get(id), 'title'), 'later')
+})
+
 test('a new note with nothing in it is not sent, and goes for good when it is closed', async () => {
   const { server, pc, phone, syncAll } = await pair()
   const empty = await pc.addNote('text')

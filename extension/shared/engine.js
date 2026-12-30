@@ -711,6 +711,8 @@ export class Engine {
     const tooLong = new Map()
     const settled = new Set()
     const broken = new Set()
+    // The vaults that were read from the start once more, and those that said they are new, both in this sync
+    const [readAgain, renewed] = [new Set(), new Set()]
     await this.#forgetLeft()
     let blank = this.#blankNotes()
 
@@ -757,13 +759,20 @@ export class Engine {
 
       // No await from here to the save: an edit can't slip in between
       let changed = new Set()
+      // Whether any vault got further in this round, and whether one has something to do that takes another round
+      let [isMoving, isWaiting] = [false, false]
       for (const { space, answer, pushed, received, unreadable } of parts) {
         if (answer.refused) {
+          isMoving = true
           broken.add(space)
           result.refused++
           continue
         }
         if (answer.epoch !== this.#stateOf(space).epoch) {
+          // Another one again: it would never end
+          isMoving ||= !renewed.has(space)
+          isWaiting = true
+          renewed.add(space)
           this.startOver(answer.epoch, space)
           settled.delete(space)
           changed = null
@@ -797,7 +806,18 @@ export class Engine {
           entry.dirty = !sameRecord(entry.record, sent)
           changed?.add(id)
         }
+        const isSame = answer.cursor === this.#stateOf(space).cursor && answer.accepted.length === 0
         this.#stateOf(space).cursor = answer.cursor
+        if (isSame && pushed.length > 0 && !readAgain.has(space)) {
+          // The server has another version of something than this device thinks, for example one that nobody could read when it
+          // came, of a record that was only made here later. Reading this vault again tells its number. Once is enough.
+          readAgain.add(space)
+          this.#stateOf(space).cursor = 0
+          isMoving = true
+        } else if (!isSame || (!answer.more && !settled.has(space))) {
+          isMoving = true
+        }
+        isWaiting ||= pushed.length > 0 || answer.more === true
         result.received += received.length
         result.sent += answer.accepted.length
         answer.more ? settled.delete(space) : settled.add(space)
@@ -815,6 +835,10 @@ export class Engine {
         result.tooLong = tooLong.size
         result.admin = mine.admin === true
         return result
+      }
+      // No vault got any further: the next round would be the same, and each one counts for the limit of the server
+      if (isWaiting && !isMoving) {
+        break
       }
     }
     throw new Error('Sync did not settle')

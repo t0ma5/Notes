@@ -737,6 +737,9 @@ class Notes(stored: List<Entry>, internal val clock: Clock, private val storage:
         save(entries.values.toList(), syncState)
     }
 
+    // The next round reads everything in it once more
+    fun readAgain(space: String?) = setState(space, stateOf(space).copy(cursor = 0))
+
     // Its images are marked to be sent again, and its people were told
     fun restartDone() {
         syncState = syncState.copy(restarted = false, shares = syncState.shares.mapValues { it.value.copy(restarted = false) })

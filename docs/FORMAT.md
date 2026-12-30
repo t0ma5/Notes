@@ -138,6 +138,10 @@ The server knows the admin from its secret `ADMINS`, `{"<vault>": "<SHA-256 of t
 Whoever is added can sync at once, whoever is removed is refused within a minute. Their records stay on the server. The
 admin's devices keep a record of kind `person` for each: `name`, `key` (base64url) and `created`. Backups leave those out.
 
+A device goes on until nothing is waiting in any vault and no `more` is true. When a vault takes nothing of what was sent and has no new `cursor`,
+the device reads that vault again from `since` 0, once in a sync. When no vault gets any further, or one has another new `epoch` in the same sync and
+the others are done, it stops and counts as offline. It also does after 200 requests.
+
 ## Images
 
 The file of an image is not in its record. It is sent on its own, once, and never changes: `iv | ciphertext | tag` with the key

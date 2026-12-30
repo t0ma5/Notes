@@ -496,10 +496,22 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         result.imagesWaiting = waiting.any { (failures[it]?.wait ?: LONGEST_WAIT) < NOT_WORTH_IT }
     }
 
+    // What tells whether a sync still gets anywhere
+    private class Progress {
+        // The vaults that were read from the start once more, and those that said they are new, both in this sync
+        val readAgain = mutableSetOf<String?>()
+        val renewed = mutableSetOf<String?>()
+
+        // Whether any vault got further in this round, and whether one has something to do that takes another round
+        var isMoving = false
+        var isWaiting = false
+    }
+
     // The own vault and all shared ones go into the same request, so many shared notes don't mean many requests
     private suspend fun exchange(pairing: Pairing, keys: Keys, result: Result) {
         val settled = mutableSetOf<String?>()
         val broken = mutableSetOf<String>()
+        val progress = Progress()
         fun hasUnsent(space: String?) = notes.unsent(space).any { result.tooLong[it.record.id] != it.record }
         fun openShares() = notes.shares().filterKeys { it !in broken && (it !in settled || hasUnsent(it)) }
         notes.forgetLeft()
@@ -527,12 +539,15 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             result.admin = answer["admin"]?.jsonPrimitive?.booleanOrNull == true
             require(answers.size == parts.size) { "Not one answer for each part" }
 
+            progress.isMoving = false
+            progress.isWaiting = false
             for ((part, partAnswer) in parts.zip(answers)) {
                 if (part.space != null && partAnswer["refused"]?.jsonPrimitive?.booleanOrNull == true) {
                     broken += part.space
                     result.refused++
+                    progress.isMoving = true
                 } else {
-                    apply(part, partAnswer, settled, result)
+                    apply(part, partAnswer, settled, result, progress)
                 }
             }
             if (null in settled && !hasUnsent(null) && openShares().isEmpty()) {
@@ -540,16 +555,25 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
                 notes.forgetLeft()
                 return
             }
+            // No vault got any further: the next round would be the same, and each one counts for the limit of the server
+            if (progress.isWaiting && !progress.isMoving) {
+                throw IOException("Sync did not settle")
+            }
         }
         throw IOException("Sync did not settle")
     }
 
-    private suspend fun apply(part: Part, answer: JsonObject, settled: MutableSet<String?>, result: Result) {
+    private suspend fun apply(part: Part, answer: JsonObject, settled: MutableSet<String?>, result: Result, progress: Progress) {
         fun field(name: String) = requireNotNull(answer[name]) { "No $name in the answer" }
 
         val epoch = field("epoch").jsonPrimitive
         require(epoch.isString) { "No epoch in the answer" }
         if (epoch.content != part.state.epoch) {
+            // Another one again: it would never end
+            if (progress.renewed.add(part.space)) {
+                progress.isMoving = true
+            }
+            progress.isWaiting = true
             notes.startOver(epoch.content, part.space)
             settled -= part.space
             return
@@ -575,7 +599,21 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         val sent = part.pushed.associate { it.record.id to it.record }
         val accepted = field("accepted").jsonArray.map { it.jsonObject }
             .map { sent.getValue(it.getValue("id").jsonPrimitive.content) to it.getValue("seq").jsonPrimitive.long }
-        notes.applySync(received, accepted, field("cursor").jsonPrimitive.long, part.space, unreadable)
-        if (field("more").jsonPrimitive.boolean) settled -= part.space else settled += part.space
+        val cursor = field("cursor").jsonPrimitive.long
+        val isMore = field("more").jsonPrimitive.boolean
+        notes.applySync(received, accepted, cursor, part.space, unreadable)
+        val isSame = cursor == part.state.cursor && accepted.isEmpty()
+        if (isSame && part.pushed.isNotEmpty() && progress.readAgain.add(part.space)) {
+            // The server has another version of something than this device thinks, for example one that nobody could read when it
+            // came, of a record that was only made here later. Reading this vault again tells its number. Once is enough.
+            notes.readAgain(part.space)
+            progress.isMoving = true
+        } else if (!isSame || (!isMore && part.space !in settled)) {
+            progress.isMoving = true
+        }
+        if (part.pushed.isNotEmpty() || isMore) {
+            progress.isWaiting = true
+        }
+        if (isMore) settled -= part.space else settled += part.space
     }
 }
