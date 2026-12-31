@@ -1,0 +1,39 @@
+# For copies of this repository that the button "Deploy to Cloudflare" made: gets the newest server from t0ma5/Notes. The
+# commit makes Cloudflare deploy it. Only by hand: Actions → Update server → Run workflow.
+name: Update server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    # There is nothing to update in the original
+    if: github.repository != 't0ma5/Notes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Only the code of the server. wrangler.jsonc stays: it has the name of the person's own Worker.
+      - name: Get the newest server
+        shell: bash
+        run: |
+          if [ ! -f worker/src/index.js ]; then
+            echo "::error::There is no worker/src/index.js here, so this is not a copy of t0ma5/Notes"
+            exit 1
+          fi
+          git fetch --quiet --depth 1 https://github.com/t0ma5/Notes main
+          git rm -r --quiet worker extension/shared
+          git checkout FETCH_HEAD -- worker extension/shared
+          if git diff --cached --quiet; then
+            echo "The server is up to date. Nothing was changed." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Update the server from t0ma5/Notes"
+          git push --quiet
+          echo "The server was updated. Cloudflare deploys it now, see Deployments of the Worker there." | tee -a "$GITHUB_STEP_SUMMARY"

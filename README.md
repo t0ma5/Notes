@@ -20,6 +20,7 @@ Notes and checklists that sync, encrypted, between an Android app and a browser 
 | `wrangler.jsonc` | The settings for the button that starts a server. `worker/wrangler.jsonc` is for a domain of your own |
 | `docs/FORMAT.md` | The sync format, also for the Android app |
 | `test/` | `npm test`. `shared/vectors.json` holds fixed values the Android app must reproduce |
+| `.github/workflows/update-server.yml` | Brings a copy that the button made up to date. Does nothing here |
 | `tools/serve.mjs` | Shows the extension's page at a local address, for trying changes |
 | `tools/readme-pictures.mjs` | Makes the pictures here from the real app and extension, with made-up notes |
 | `tools/runtime-check.mjs` | Syncs two devices through the Worker in Cloudflare's runtime, on this PC only |
@@ -117,8 +118,22 @@ Whoever has the pairing code can read the notes, and without it a new device can
 100,000 a day of the free plan. When they are used up, syncing stops until the next day (midnight UTC), and so do your other Workers in that
 account. The top bar then says Daily limit instead of Offline. The notes stay on your devices. A domain of your own avoids that, see below.
 
-**Newer versions of the server.** Your copy doesn't update by itself. The release notes say when the server has changed; then
-bring your copy up to date from this repository, and Cloudflare deploys it.
+### Update your server
+
+The app and the extension are updated [from the releases](https://github.com/t0ma5/Notes/releases/latest), which has nothing to do with Cloudflare.
+The server doesn't update by itself, and seldom has to: the release notes say when it has changed. Then, in your copy of this
+repository on GitHub (the button made it, called `notes-server` or the name you gave it):
+
+1. Actions → **Update server** → Run workflow. If GitHub asks first whether workflows may run there, allow it.
+2. It puts the newest server into your copy, and Cloudflare deploys it by itself.
+
+If Update server is not there, your copy is older than it or came without it. Add it once: Add file → Create new file, with the name
+`.github/workflows/update-server.yml` and the content of [this file](.github/workflows/update-server.yml).
+
+By hand, without it: replace the folders `worker` and `extension/shared` in your copy with those from here (delete them, then Add file →
+Upload files), and commit to `main`. Leave the `wrangler.jsonc` in the main folder as it is: it has the name of your Worker.
+
+The notes on the server and `ADMINS` stay. Don't press the button again to update: that can start a second, empty server with another address.
 
 ### With your own domain, from the command line
 
