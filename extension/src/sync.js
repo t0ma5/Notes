@@ -131,6 +131,8 @@ function connecting() {
     line.textContent = text
     line.className = isError ? 'error' : ''
     line.hidden = false
+    // Below the edge when the window is low
+    line.scrollIntoView({ block: 'nearest' })
   }
   let isBusy = false
   return {
@@ -213,7 +215,7 @@ async function showSetup() {
   },
   h('h2', {}, 'My own server'),
   h('p', {}, 'It runs in your own account at Cloudflare. The free plan is enough.'),
-  labelled('1. Copy this line. It makes you the admin, and opens no notes.', shown),
+  labelled('1. Copy this line. It makes you the admin. Nobody can read notes with it.', shown),
   h('div', { className: 'actions' }, button('Copy line', async () => {
     await navigator.clipboard.writeText(secret)
     showMessage('Copied')

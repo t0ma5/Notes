@@ -159,25 +159,28 @@ const bodyOf = title => `
 // Someone sets up a server of their own: the line of the extension is all that the server gets
 async function checkSetup(page) {
   const own = await makeEmptyServer()
-  const say = expected => `button('Connect').click(); await until(() => $('#question .error')?.textContent === ${JSON.stringify(expected)});`
-  const secret = await page.run(`await setting('Sync'); button('My own server').click(); await until(() => $('.setup'))
-    let copied; navigator.clipboard.writeText = async text => { copied = text }
-    button('Copy line').click(); await wait(100)
-    type($('.setup input:not([readonly])'), 'notes'); ${say('This is not an address. It looks like notes.name.workers.dev.')}
-    type($('.setup input:not([readonly])'), 'http://localhost:9'); ${say('The server can’t be reached. A new address can take a few minutes.')}
-    type($('.setup input:not([readonly])'), 'http://localhost:${port}'); ${say('The server has another line in its secret ADMINS. Paste the one above there.')}
-    type($('.setup input:not([readonly])'), '${own.address}'); ${say('The server has no admin yet. Add the line above as its secret ADMINS.')}
-    return copied`)
-  await page.picture('setup')
-  await own.setAdmins(secret)
-  // Closed meanwhile, it still has the same line
-  assert.equal(await page.run("button('Cancel').click(); await wait(100); await setting('Sync'); button('My own server').click(); await until(() => $('.setup')); return $('.setup input[readonly]').value"), secret)
-  const made = await page.run(`let copied; navigator.clipboard.writeText = async text => { copied = text }
-    type($('.setup input:not([readonly])'), '${own.address}/'); button('Connect').click(); await until(() => $('.qr'))
-    button('Copy code').click(); await wait(100); button('Close').click(); await wait(100); return copied`)
-  assert.equal((await readCode(PAIRING, made)).server, own.address)
-  await page.run("await until(() => $('#sync-state').textContent === ''); await setting('Sync'); button('Disconnect').click(); await wait(200); button('Disconnect').click(); await wait(500)")
-  await own.stop()
+  try {
+    const say = expected => `button('Connect').click(); await until(() => $('#question .error')?.textContent === ${JSON.stringify(expected)});`
+    const secret = await page.run(`await setting('Sync'); button('My own server').click(); await until(() => $('.setup'))
+      let copied; navigator.clipboard.writeText = async text => { copied = text }
+      button('Copy line').click(); await wait(100)
+      type($('.setup input:not([readonly])'), 'notes'); ${say('This is not an address. It looks like notes.name.workers.dev.')}
+      type($('.setup input:not([readonly])'), 'http://localhost:9'); ${say('The server can’t be reached. A new address can take a few minutes.')}
+      type($('.setup input:not([readonly])'), 'http://localhost:${port}'); ${say('The server has another line in its secret ADMINS. Paste the one above there.')}
+      type($('.setup input:not([readonly])'), '${own.address}'); ${say('The server has no admin yet. Add the line above as its secret ADMINS.')}
+      return copied`)
+    await page.picture('setup')
+    await own.setAdmins(secret)
+    // Closed meanwhile, it still has the same line
+    assert.equal(await page.run("button('Cancel').click(); await wait(100); await setting('Sync'); button('My own server').click(); await until(() => $('.setup')); return $('.setup input[readonly]').value"), secret)
+    const made = await page.run(`let copied; navigator.clipboard.writeText = async text => { copied = text }
+      type($('.setup input:not([readonly])'), '${own.address}/'); button('Connect').click(); await until(() => $('.qr'))
+      button('Copy code').click(); await wait(100); button('Close').click(); await wait(100); return copied`)
+    assert.equal((await readCode(PAIRING, made)).server, own.address)
+    await page.run("await until(() => $('#sync-state').textContent === ''); await setting('Sync'); button('Disconnect').click(); await wait(200); button('Disconnect').click(); await wait(500)")
+  } finally {
+    await own.stop()
+  }
   console.log('a server of its own: tells what is missing, and connects with the key that was made here')
 }
 
@@ -188,7 +191,7 @@ async function makeEmptyServer() {
     address: `http://localhost:${at}`,
     async setAdmins(secret) {
       await runtime.dispose()
-      runtime = await startServer(secret, join(folder, 'own'), at)
+      runtime = await startServer(secret, join(folder, 'own'), Number(at))
     },
     stop: () => runtime.dispose()
   }
@@ -699,6 +702,10 @@ try {
   console.log('the weekly backup is saved once, and the last 8 are kept')
   assert.deepEqual([...a.problems, ...b.problems], [])
   failed = false
+} catch (error) {
+  // Before cleaning up, which can fail too and would hide it
+  console.error(error)
+  throw error
 } finally {
   await Promise.all([a.close(), b.close(), server.dispose()])
   rmSync(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 })

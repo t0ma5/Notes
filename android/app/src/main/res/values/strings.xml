@@ -99,7 +99,7 @@
     <string name="sync_intro">In the browser extension: menu, Settings, Sync, Add phone. Then scan the code, or paste it here. Notes that are already here are added to the synced ones.</string>
     <string name="own_server">My own server</string>
     <string name="setup_intro">It runs in your own account at Cloudflare. The free plan is enough.</string>
-    <string name="setup_line">1. Copy this line. It makes you the admin, and opens no notes.</string>
+    <string name="setup_line">1. Copy this line. It makes you the admin. Nobody can read notes with it.</string>
     <string name="copy_line">Copy line</string>
     <string name="setup_deploy">2. Put the server on Cloudflare, with the button in the guide. Where it asks for ADMINS, paste the line.</string>
     <string name="open_guide">Open guide</string>
