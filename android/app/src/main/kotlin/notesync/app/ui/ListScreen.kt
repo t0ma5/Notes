@@ -482,7 +482,7 @@ private fun Name(notes: Notes, note: Record, searched: List<String>, modifier: M
 }
 
 @Composable
-private fun Info(notes: Notes, note: Record, inArchive: Boolean) {
+private fun Info(notes: Notes, note: Record, inArchive: Boolean, maxLines: Int = Int.MAX_VALUE) {
     val rows = notes.rows(note.id)
     val open = rows.count { !it.flag("done") }
     val images = notes.imagesOf(note.id).size
@@ -495,7 +495,7 @@ private fun Info(notes: Notes, note: Record, inArchive: Boolean) {
         if (note.text("type") != CHECKLIST || rows.isEmpty()) null else if (open == 0) stringResource(R.string.done) else stringResource(R.string.open_count, open),
     )
     if (info.isNotEmpty()) {
-        Caps(info.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Caps(info.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines)
     }
 }
 
@@ -586,7 +586,7 @@ private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: R
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Name(notes, note, searched)
                 FirstLines(notes, note, Modifier.weight(1f))
-                Info(notes, note, inArchive)
+                Info(notes, note, inArchive, maxLines = 1)
             }
         } else Column(Modifier.weight(1f)) {
             NameLine(notes, note, searched, inArchive)

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -90,9 +91,9 @@ fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modif
 }
 
 @Composable
-fun Caps(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium, color: Color = Color.Unspecified) =
+fun Caps(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelMedium, color: Color = Color.Unspecified, maxLines: Int = Int.MAX_VALUE) =
     // A screen reader gets the text as it was written: it may spell out capitals
-    Text(text.uppercase(), modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }, color, style = style)
+    Text(text.uppercase(), modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }, color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = style)
 
 // Under the chosen one of several words: the two grays alone are hard to tell apart for some
 @Composable
@@ -354,7 +355,9 @@ fun Modifier.swipeAway(enabled: Boolean, onAway: () -> Unit): Modifier {
         detectHorizontalDragGestures(
             onDragCancel = back,
             onDragEnd = {
-                if (abs(offset.value) < size.width * 0.35f) {
+                // A small tile would be gone too easily
+                val far = maxOf(size.width * 0.35f, minOf(120.dp.toPx(), size.width * 0.7f))
+                if (abs(offset.value) < far) {
                     back()
                 } else {
                     scope.launch {

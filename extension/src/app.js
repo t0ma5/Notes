@@ -603,8 +603,11 @@ const isTile = note => hasTiles() && !showBin && searchWords(search.value).lengt
 function tileContent(note) {
   const rows = rowsOf(note.id).map(row => ({ text: getField(row, 'text') ?? '', done: Boolean(getField(row, 'done')), count: getField(row, 'count') ?? 0 }))
   const lines = firstLines(typeOf(note), titleOf(note), getField(note, 'body') ?? '', rows)
-  return lines.length === 0 && imagesOf(note.id).length > 0
-    ? h('canvas', { className: 'small-image', 'data-note': note.id, width: 1, height: 1 })
+  const image = lines.length === 0 ? imagesOf(note.id)[0]?.id : null
+  // What is drawn already stays
+  const drawn = image && shownEntries.get(note.id)?.entry.querySelector(`[data-image="${image}"][data-drawn]`)
+  return image
+    ? drawn ?? h('canvas', { className: 'small-image', 'data-image': image, width: 1, height: 1 })
     : h('div', { className: 'first-lines' }, lines.join('\n'))
 }
 
@@ -615,7 +618,7 @@ function renderList() {
   const focused = document.activeElement?.dataset?.key
   const place = [...list.children].findIndex(entry => entry.contains(document.activeElement))
   const wanted = notes.map(note => {
-    const looks = JSON.stringify([showBin, showArchive, isTile(note), selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).length, note.f, rowsOf(note.id).map(row => [row.id, row.f])])
+    const looks = JSON.stringify([showBin, showArchive, isTile(note), selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).map(image => image.id), note.f, rowsOf(note.id).map(row => [row.id, row.f])])
     const shown = shownEntries.get(note.id)
     if (shown?.looks === looks) {
       return shown.entry
@@ -645,7 +648,7 @@ function renderList() {
   list.classList.toggle('tiles', tiles.length > 0)
   // The pinned notes come first, over the whole width
   tiles.forEach((tile, i) => tile.classList.toggle('right', i % 2 === 1))
-  list.querySelectorAll('.small-image:not([data-drawn])').forEach(canvas => drawSmall(engine, canvas))
+  drawSmall(engine, list.querySelectorAll('.small-image:not([data-drawn])'))
   list.querySelectorAll('.note > .markdown').forEach(text => text.classList.toggle('cut', text.scrollHeight > text.clientHeight))
 }
 

@@ -44,12 +44,12 @@ async function open(link) {
   }
   engine.send = async body => {
     const response = await request('sync', 'POST', JSON.stringify(body))
-    if ([401, 403, 404].includes(response.status)) {
-      throw new Refused()
-    }
     if (!response.ok) {
-      if (isUsedUp(response.status, await response.text())) {
+      if (isUsedUp(response.status, await response.text().catch(() => ''))) {
         throw new UsedUp()
+      }
+      if ([401, 403, 404].includes(response.status)) {
+        throw new Refused()
       }
       throw new Error(`Status ${response.status}`)
     }

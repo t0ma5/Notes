@@ -4,8 +4,9 @@ import { deriveKeys } from './crypto.js'
 const TIMEOUT = 20_000
 
 // Cloudflare answers so itself, in place of the server, once the requests of the day are used up (free plan). It counts
-// again from midnight UTC. The firewall gives other numbers, also with status 429.
-export const isUsedUp = (status, text) => status >= 400 && /\b1027\b/.test(text)
+// again from midnight UTC. The firewall gives other numbers, also with status 429. No other digits in between: the page of
+// another error can have an address with that number.
+export const isUsedUp = (status, text) => status >= 400 && /error\D{0,60}1027\b/i.test(text)
 
 // Resolves to 'ok', 'no admin' (it has no secret ADMINS, or one that can't be read), 'unknown' (somebody else is the
 // admin), 'offline', 'usedUp' (no more requests today), or 'other' (something else than our server answers there)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -149,12 +150,22 @@ class Reorder(private val list: Scrolled) {
         dragged = null
     }
 
-    // -1 = held near the top, 1 = near the bottom, 0 = anywhere else
+    // Its item is not on the screen any more, for example because the note was deleted on another device: nobody would
+    // tell that the finger lifts
+    fun drop(id: String) {
+        if (id == dragged) {
+            order = null
+            dragged = null
+        }
+    }
+
+    // -1 = held near the top, 1 = near the bottom, 0 = anywhere else, and where scrolling on would take its place in the
+    // list off the screen, which would end the dragging
     fun edge(size: Float): Int {
         val item = place(dragged) ?: return 0
         return when {
-            corner.y < list.top + size && list.canGoUp -> -1
-            corner.y + item.size.height > list.bottom - size && list.canGoDown -> 1
+            corner.y < list.top + size && list.canGoUp && item.corner.y < list.bottom - size -> -1
+            corner.y + item.size.height > list.bottom - size && list.canGoDown && item.corner.y + item.size.height > list.top + size -> 1
             else -> 0
         }
     }
@@ -199,6 +210,9 @@ fun Modifier.dragToMove(reorder: Reorder, id: String, ids: List<String>, longPre
     val haptics = LocalHapticFeedback.current
     val currentIds by rememberUpdatedState(ids)
     val moved by rememberUpdatedState(onMoved)
+    DisposableEffect(reorder, id) {
+        onDispose { reorder.drop(id) }
+    }
     return pointerInput(reorder, id, longPress) {
         val start: (Offset) -> Unit = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)

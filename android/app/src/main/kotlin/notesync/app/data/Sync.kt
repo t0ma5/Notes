@@ -87,10 +87,11 @@ class RefusedException : IOException("The server refused the code")
 
 class UsedUpException : IOException("No more requests today")
 
-private val USED_UP = Regex("""\b1027\b""")
+private val USED_UP = Regex("""error\D{0,60}1027\b""", RegexOption.IGNORE_CASE)
 
 // Cloudflare answers so itself, in place of the server, once the requests of the day are used up (free plan). It counts
-// again from midnight UTC. The firewall gives other numbers, also with status 429. As in extension/shared/check.js.
+// again from midnight UTC. The firewall gives other numbers, also with status 429. No other digits in between: the page of
+// another error can have an address with that number. As in extension/shared/check.js.
 fun isUsedUp(status: Int, text: String): Boolean = status >= 400 && USED_UP.containsMatchIn(text)
 
 class ImageAnswer(val status: Int, val bytes: ByteArray? = null)
@@ -147,10 +148,11 @@ object Http : Transport {
 
     override suspend fun send(pairing: Pairing, keys: Keys, body: String): String {
         val answer = request(pairing, keys, "sync", "POST", mapOf("Content-Type" to "application/json"), body.toByteArray())
-        return when (answer.status) {
-            200 -> answer.bytes!!.decodeToString()
-            401, 403, 404 -> throw RefusedException()
-            else -> throw if (isUsedUp(answer.status, answer.bytes?.decodeToString().orEmpty())) UsedUpException() else IOException("Status ${answer.status}")
+        return when {
+            answer.status == 200 -> answer.bytes!!.decodeToString()
+            isUsedUp(answer.status, answer.bytes?.decodeToString().orEmpty()) -> throw UsedUpException()
+            answer.status in listOf(401, 403, 404) -> throw RefusedException()
+            else -> throw IOException("Status ${answer.status}")
         }
     }
 

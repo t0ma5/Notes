@@ -440,6 +440,6 @@ export function firstLines(type, title, body, rows) {
 }
 
 const FIRST_LINES = 6
-const plainLine = line => line.replace(LINE_START, '').replace(/\[\[([^[\]]+)\]\]/g, '$1').replace(/\[([^[\]]+)\]\([^()\s]*\)/g, '$1').replace(/\*\*|~~|`/g, '')
+const plainLine = line => line.replace(LINE_START, '').replace(/\[\[([^[\]]+)\]\]/g, '$1').replace(/\[([^[\]]+)\]\([^()\s]*\)/g, '$1').replace(/\*\*|~~|`/g, '').replace(/(?<!\w)\*(?=\S)([^*]+)(?<=\S)\*(?!\w)/g, '$1')
 
 const LINE_START = /^\s*(?:[#>\-*+]+\s+)*(?:\[[ xX]\]\s+)?/

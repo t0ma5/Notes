@@ -38,11 +38,32 @@ async function urlOf(engine, image) {
   return urls.get(image.id)
 }
 
-// Small, for the tiles of the list. A canvas keeps only its own few pixels. Stays empty until the file has arrived.
-export async function drawSmall(engine, canvas) {
-  const image = engine.imagesOf(canvas.dataset.note)[0]
-  const bytes = image && await engine.images.read(image.id)
-  if (!bytes || canvas.dataset.drawn) {
+// Small ones for the tiles of the list, each once it is near the visible part, and one after the other: a whole archive
+// at once would need a lot of memory. Those whose file has not arrived stay empty until the next call.
+let seen = null
+let drawing = Promise.resolve()
+export function drawSmall(engine, canvases) {
+  seen ??= new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+      if (isIntersecting) {
+        seen.unobserve(target)
+        drawing = drawing.then(() => draw(engine, target))
+      }
+    }
+  }, { rootMargin: '400px' })
+  // Also tells about those that it knew already
+  seen.disconnect()
+  canvases.forEach(canvas => seen.observe(canvas))
+}
+
+// A canvas keeps only its own few pixels
+async function draw(engine, canvas) {
+  const image = engine.get(canvas.dataset.image)
+  if (!image || canvas.dataset.drawn || !canvas.isConnected) {
+    return
+  }
+  const bytes = await engine.images.read(image.id).catch(() => null)
+  if (!bytes || !canvas.isConnected) {
     return
   }
   canvas.dataset.drawn = 'yes'

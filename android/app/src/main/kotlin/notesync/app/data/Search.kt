@@ -16,6 +16,8 @@ private const val FIRST_LINES = 6
 private val NOTE_LINK = Regex("""\[\[([^\[\]]+)\]\]""")
 private val LINK = Regex("""\[([^\[\]]+)\]\([^()\s]*\)""")
 private val INLINE_MARKS = Regex("""\*\*|~~|`""")
+// Not the ones of 2*3*4
+private val ITALIC = Regex("""(?<!\w)\*(?=\S)([^*]+)(?<=\S)\*(?!\w)""")
 // Not the # of a tag
 private val LINE_START = Regex("""^\s*(?:[#>\-*+]+\s+)*(?:\[[ xX]\]\s+)?""")
 
@@ -100,8 +102,9 @@ class ShortRow(val text: String, val done: Boolean, val count: Long)
 fun firstLines(type: String, title: String, body: String, rows: List<ShortRow>): List<String> {
     val skipped = if (title.isEmpty()) 1 else 0
     val lines = if (type == TEXT) {
-        body.trim().take(2000).split('\n').drop(skipped).map { it.trim() }.filter { !ONLY_MARKS.matches(it) }.map {
-            it.replaceFirst(LINE_START, "").replace(NOTE_LINK, "$1").replace(LINK, "$1").replace(INLINE_MARKS, "")
+        // Files from Windows can begin with a mark that is no text
+        body.trim { it.isWhitespace() || it == '\uFEFF' }.take(2000).split('\n').drop(skipped).map { it.trim() }.filter { !ONLY_MARKS.matches(it) }.map {
+            it.replaceFirst(LINE_START, "").replace(NOTE_LINK, "$1").replace(LINK, "$1").replace(INLINE_MARKS, "").replace(ITALIC, "$1")
         }
     } else {
         rows.drop(skipped).filter { type == COUNTER || !it.done }.map { if (type == COUNTER) "${it.text} ${it.count}" else it.text }

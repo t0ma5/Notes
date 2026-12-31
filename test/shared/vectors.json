@@ -105,6 +105,8 @@
     ["text", "", "\nThe name\nThe next\n\n> quoted", [], ["The next", "quoted"]],
     ["text", "Long", "1\n2\n3\n4\n5\n6\n7", [], ["1", "2", "3", "4", "5", "6"]],
     ["text", "Empty", "", [], []],
+    ["text", "File", "\ufeff# Plan", [], ["Plan"]],
+    ["text", "Italic", "Bring the *short* one\n2*3*4 and 5 * 6 * 7\n***all***", [], ["Bring the short one", "2*3*4 and 5 * 6 * 7", "all"]],
     ["checklist", "Shopping", "", [["Milk", false, 0], ["Bread", true, 0], ["", false, 0], ["Eggs", false, 0]], ["Milk", "Eggs"]],
     ["checklist", "", "", [["The name", false, 0], ["Eggs", false, 0]], ["Eggs"]],
     ["counter", "Coffee", "", [["Cups", false, 3], ["Tea", false, -1]], ["Cups 3", "Tea -1"]]
@@ -114,7 +116,10 @@
     [429, "error code: 1015", false],
     [503, "<h1>Error 1027</h1>", true],
     [200, "1027", false],
-    [500, "10270", false]
+    [403, "{\"error_code\":1027}", true],
+    [429, "<span>Error</span>\n<span class=\"code\">1027</span>", true],
+    [522, "Error 522. Your address: 2001:db8::1027:1", false],
+    [500, "error code: 10270", false]
   ],
   "doneLike": [
     [["Oat milk", "Milk", "Bread"], [], "mi", ["Milk", "Oat milk"]],
