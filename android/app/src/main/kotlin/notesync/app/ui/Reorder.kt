@@ -31,11 +31,11 @@ import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toRect
 import androidx.compose.ui.zIndex
 
-class Place(val index: Int, val key: Any, val corner: IntOffset, val size: IntSize)
+class Spot(val index: Int, val key: Any, val corner: IntOffset, val size: IntSize)
 
 // What dragging needs to know of a list or a grid
 interface Scrolled {
-    val places: List<Place>
+    val places: List<Spot>
     val width: Int
     val top: Int
     val bottom: Int
@@ -50,7 +50,7 @@ interface Scrolled {
 
 private class ScrolledList(private val list: LazyListState) : Scrolled {
     private val layout get() = list.layoutInfo
-    override val places get() = layout.visibleItemsInfo.map { Place(it.index, it.key, IntOffset(0, it.offset), IntSize(width, it.size)) }
+    override val places get() = layout.visibleItemsInfo.map { Spot(it.index, it.key, IntOffset(0, it.offset), IntSize(width, it.size)) }
     override val width get() = layout.viewportSize.width
     override val top get() = layout.viewportStartOffset
     override val bottom get() = layout.viewportEndOffset - layout.afterContentPadding
@@ -65,7 +65,7 @@ private class ScrolledList(private val list: LazyListState) : Scrolled {
 
 private class ScrolledGrid(private val grid: LazyGridState) : Scrolled {
     private val layout get() = grid.layoutInfo
-    override val places get() = layout.visibleItemsInfo.map { Place(it.index, it.key, it.offset, it.size) }
+    override val places get() = layout.visibleItemsInfo.map { Spot(it.index, it.key, it.offset, it.size) }
     override val width get() = layout.viewportSize.width
     override val top get() = layout.viewportStartOffset
     override val bottom get() = layout.viewportEndOffset - layout.afterContentPadding
@@ -123,7 +123,7 @@ class Reorder(private val list: Scrolled) {
     }
 
     // The neighbor that is half covered
-    private fun beside(ids: List<String>, places: List<Place>, item: Place): Place? {
+    private fun beside(ids: List<String>, places: List<Spot>, item: Spot): Spot? {
         val index = ids.indexOf(dragged)
         val above = places.firstOrNull { it.key == ids.getOrNull(index - 1) }
         val below = places.firstOrNull { it.key == ids.getOrNull(index + 1) }
@@ -135,7 +135,7 @@ class Reorder(private val list: Scrolled) {
     }
 
     // The tile that the middle of the dragged one is over
-    private fun under(ids: List<String>, places: List<Place>, item: Place): Place? {
+    private fun under(ids: List<String>, places: List<Spot>, item: Spot): Spot? {
         val middle = corner + Offset(item.size.width / 2f, item.size.height / 2f)
         val target = places.firstOrNull { it.key != dragged && it.key in ids && IntRect(it.corner, it.size).toRect().contains(middle) } ?: return null
         // Not before the last change is on the screen, or it would go back and forth

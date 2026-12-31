@@ -143,12 +143,14 @@ async function makePictures(screenshots) {
       // There with a server only, and this page has none
       $('#sync-now').hidden = false`)
     const popup = image(await app.picture())
+    await app.run("localStorage.setItem('tiles', 'yes'); $('#search').dispatchEvent(new Event('input')); await wait(300)")
+    const popupTiles = image(await app.picture())
     const icon = image(readFileSync(join(root, 'extension/icons/128.png')))
     const shot = name => readFileSync(join(screenshots, `${name}.png`))
 
     const lines = '<u></u>'.repeat(16)
-    const browserWindow = `<div class="window"><div class="bar"><i></i><i></i><i></i><b></b><img src="${icon}"></div><div class="page">${lines}</div><img class="popup" src="${popup}"></div>`
-    const sync = page(browserWindow + phone(screen(shot('readme-list')), 222), 'body { align-items: center; gap: 32px; height: 540px; }')
+    const browserWindow = popup => `<div class="window"><div class="bar"><i></i><i></i><i></i><b></b><img src="${icon}"></div><div class="page">${lines}</div><img class="popup" src="${popup}"></div>`
+    const both = (popup, list) => page(browserWindow(popup) + phone(screen(shot(list)), 222), 'body { align-items: center; gap: 32px; height: 540px; }')
     const home = `<div class="home"><img class="widget" src="${image(shot('readme-widget'))}"><img class="widget" src="${image(shot('readme-widget-clear'))}"><img class="icon" src="${icon}"><span>Notes</span></div>`
     const figure = (content, text) => `<figure>${phone(content, 226)}<figcaption>${text}</figcaption></figure>`
     const phones = page(
@@ -167,7 +169,8 @@ async function makePictures(screenshots) {
       'body { align-items: center; gap: 48px; height: 670px; } img { box-shadow: 0 18px 40px #0004; }'
     )
     writeFileSync(join(target, 'server.png'), await (await browser.open(windows, 880, 670)).picture())
-    writeFileSync(join(target, 'sync.png'), await (await browser.open(sync, 880, 540)).picture())
+    writeFileSync(join(target, 'sync.png'), await (await browser.open(both(popup, 'readme-list'), 880, 540)).picture())
+    writeFileSync(join(target, 'tiles.png'), await (await browser.open(both(popupTiles, 'readme-tiles'), 880, 540)).picture())
     writeFileSync(join(target, 'phone.png'), await (await browser.open(phones, 880, 570)).picture())
   } finally {
     await browser.close()

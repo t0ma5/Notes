@@ -107,14 +107,15 @@ extension, because the phone can scan the code from there. The app has the same 
    Cloudflare open the Worker → Settings → Variables and Secrets → Add → type Secret, name `ADMINS`.
 3. Cloudflare shows the address of the Worker, such as `notes-server.name.workers.dev`. Type it into the window and press
    Connect. If something is missing, the window says what.
-4. Save the pairing code it shows then. Your other devices join with it: Add phone in the extension, or Code → Copy code in the app.
+4. Save the pairing code it shows then. Your other devices join with it: Add phone in the extension, or Code in the app. Both
+   show it as a QR code, which another phone scans, and can copy it for the browser.
 
 Whoever has the pairing code can read the notes, and without it a new device can't join. Nobody can recover it for you.
 
 **What to know about a free address.** Anyone can send requests to a `workers.dev` address, and the firewall rule from
 [How the server works](#how-the-server-works) can't protect it. Strangers get nothing, but each request counts for the
 100,000 a day of the free plan. When they are used up, syncing stops until the next day (midnight UTC), and so do your other Workers in that
-account. The notes stay on your devices. A domain of your own avoids that, see below.
+account. The top bar then says Daily limit instead of Offline. The notes stay on your devices. A domain of your own avoids that, see below.
 
 **Newer versions of the server.** Your copy doesn't update by itself. The release notes say when the server has changed; then
 bring your copy up to date from this repository, and Cloudflare deploys it.
@@ -164,6 +165,12 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
   Android, share text, a link or an image from any app to Notes and choose a note, or a new one. Nothing is read from
   a page before you choose Save there or press the keys for it. Marked text keeps its links, headings and lists. On the phone, marked text can also
   be saved from the menu that Android shows for it → Notes.
+- **Tiles:** Settings → Look → Tiles shows the list in two columns, with the first lines of each note, or its image when it has no text.
+  Pinned notes keep the whole width, and their rows can be ticked as before. In the small tiles a tap opens the note. They are
+  moved like in the list: hold and drag, on the phone and with the mouse. The bin and what a search finds stay a list. Every device keeps its own choice.
+
+  ![The list as tiles, in the small window of the browser and in the Android app: the pinned note over the whole width, the others in two columns](docs/pictures/tiles.png)
+
 - **What the icon opens** (browser): Settings → Look → The icon opens. The small window is there at first, and closes with
   every click outside of it. A tab stays open, and the icon goes back to it instead of opening a second one. The sidebar stays
   next to the page, and another click on the icon closes it. Every browser keeps its own choice.
@@ -232,7 +239,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 Long press on the home screen → Widgets → Note. It shows a note or a list, and scrolls when it is longer. In a
 list the square ticks a row; a tap on the text or the title opens the note. The `+` of a checklist or counter opens a small
 field over the home screen: every Enter adds a row, and what is still typed is added when it closes. Done rows can be brought
-back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background: clear, which is fully transparent and what it starts with, glass or dark. Show title
+back there too. It works without the app lock, like the squares. Long press → Reconfigure changes how it looks, and Save keeps the note; or choose another one there.
+The background is clear, which is fully transparent and what it starts with, glass or dark. The text is small, normal or large. Show title
 hides the title of the note there; it stays when there is nothing else to show. The widget syncs every 30 minutes, and after every tick.
 
 ## Licence
