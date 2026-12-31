@@ -117,7 +117,7 @@ async function handleImage(request, store, admins, vault, id) {
 export async function handleRequest(request, env, store) {
   const admins = readAdmins(env)
   if (admins.size === 0) {
-    return answer(503)
+    return answer(503, { error: 'no admin' })
   }
   const [, vault, image] = new URL(request.url).pathname.match(/^\/v1\/([0-9a-f]{32})\/(?:sync|image\/([0-9a-z]{20}))$/) ?? []
   if (!vault) {
@@ -133,10 +133,10 @@ export async function handleRequest(request, env, store) {
   const isAdmin = admins.has(vault)
   const expected = isAdmin ? admins.get(vault) : await store.find(vault)
   if (!expected) {
-    return answer(404)
+    return answer(404, { error: 'unknown' })
   }
   if (!sameText(await hashOf(token), expected)) {
-    return answer(401)
+    return answer(401, { error: 'unknown' })
   }
 
   if (image) {

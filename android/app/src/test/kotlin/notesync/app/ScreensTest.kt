@@ -59,6 +59,7 @@ import notesync.app.data.CHECKLIST
 import notesync.app.data.Clock
 import notesync.app.data.Database
 import notesync.app.data.Notes
+import notesync.app.data.PAIRING
 import notesync.app.data.Problem
 import notesync.app.data.Record
 import notesync.app.data.Sync
@@ -66,6 +67,7 @@ import notesync.app.data.SyncState
 import notesync.app.data.SyncStatus
 import notesync.app.data.TEXT
 import notesync.app.data.prepareImage
+import notesync.app.data.readCode
 import notesync.app.data.with
 import notesync.app.ui.BackupFiles
 import notesync.app.ui.Messages
@@ -258,6 +260,45 @@ class ScreensTest {
         rule.onNodeWithText("Connect").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("This code is not complete").fetchSemanticsNodes().isNotEmpty() }
         picture("sync-connect")
+    }
+
+    @Test(timeout = 60_000)
+    fun `a server of one's own`() {
+        rule.runOnIdle { importBackup(notes, DEMO) }
+        val server = FakeServer()
+        server.ready = 503 to """{"error":"no admin"}"""
+        val sync = Sync(notes, app, MainScope(), server)
+        rule.runOnUiThread {
+            rule.activity.setContent { NotesTheme(false) { NotesScreens(notes, sync, null, {}, false) {} } }
+        }
+        openSetting("Sync")
+        rule.onNodeWithText("My own server").performClick()
+        rule.onNodeWithText(sync.adminSecret()).assertIsDisplayed()
+        // For the README, see tools/readme-pictures.mjs
+        picture("readme-setup")
+        rule.onNodeWithText("Copy line").performClick()
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextInput("notes.example.workers.dev")
+        rule.onNodeWithText("Connect").performScrollTo().performClick()
+        val missing = "The server has no admin yet. Add the line above as its secret ADMINS."
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(missing).fetchSemanticsNodes().isNotEmpty() }
+        picture("setup-missing")
+        // Whoever leaves to add it finds the same line again
+        val secret = sync.adminSecret()
+        rule.onNodeWithText("Cancel").performScrollTo().performClick()
+        rule.onNodeWithText("My own server").performClick()
+        rule.onNodeWithText(secret).assertIsDisplayed()
+        server.ready = 200 to """{"people":true}"""
+        rule.onNode(hasSetTextAction()).performTextInput("notes.example.workers.dev")
+        rule.onNodeWithText("Connect").performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Copy code").fetchSemanticsNodes().isNotEmpty() }
+        picture("setup-code")
+        assertEquals("https://notes.example.workers.dev", readCode(PAIRING, sync.code!!)!!.server)
+        rule.onNodeWithText("Close").performClick()
+        // Later the code is there too
+        rule.onNode(hasText("Sync") and hasClickAction()).performClick()
+        rule.onNodeWithText("Code").performClick()
+        rule.onNodeWithText("Copy code").assertIsDisplayed()
     }
 
     @Test(timeout = 60_000)

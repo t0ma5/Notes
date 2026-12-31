@@ -7,6 +7,7 @@
   "data": "ZGVmZ2hpamtsbW5vQghT2gPWMSCdjSS+XA5iSb2uLN6EGQn7j45JE47CMIyeavVOPR2AKxMyk3hOVcKL9X7hjoxb4PjHCTDF55lhVQW5dUDiMgd1f3la7Vz+Lc3regPKn4cjglXKNDdAxOMRZVoRqeGl+NSHdZZpvZazpaE=",
   "pairingCode": "TN1.aHR0cHM6Ly9ub3Rlcy5leGFtcGxlLmNvbQ.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.c9e7a1bd",
   "sharingCode": "TNS1.aHR0cHM6Ly9ub3Rlcy5leGFtcGxlLmNvbQ.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.e2001b7b",
+  "adminSecret": "{\"7b8e28522b12da329dd07a60744e218f\":\"e188ee1376469ef929fecb60ca62d72956a7acc879fed8bef2b05488a31d4651\"}",
   "orders": [
     [
       "",
@@ -125,6 +126,13 @@
     ["r.md", "---\ntype: text\n---\n\n- [ ] a\n", [], {"title": "r", "type": "text", "body": "- [ ] a", "tags": [], "images": []}],
     ["t.md", "---\ntype: checklist\n---\n\n# Empty\n", [], {"title": "Empty", "type": "checklist", "rows": [], "tags": [], "images": []}],
     ["s.md", "---\ntags: x\n", [], {"title": "s", "type": "text", "body": "---\ntags: x", "tags": [], "images": []}]
+  ],
+  "addresses": [
+    ["notes.example.com", "https://notes.example.com"], [" https://Notes.Example.com/v1/x?y ", "https://notes.example.com"],
+    ["notes.name.workers.dev:443", "https://notes.name.workers.dev"], ["https://a.fi:8443/", "https://a.fi:8443"],
+    ["http://localhost:8787", "http://localhost:8787"], ["https://muistio.äiti.fi", "https://muistio.xn--iti-pla.fi"],
+    ["http://notes.example.com", null], ["ftp://localhost", null], ["me@example.com", null], ["https://a:b@example.com", null],
+    ["notes", null], ["", null], ["my notes.fi", null], ["https://a.fi:99999", null], ["https://", null]
   ],
   "newer": [
     ["0.1.54", "0.1.53", true], ["0.1.100", "0.1.99", true], ["0.1.53", "0.1.53", false], ["0.1.9", "0.1.53", false],

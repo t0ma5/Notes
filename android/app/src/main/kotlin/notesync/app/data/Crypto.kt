@@ -1,8 +1,11 @@
 // Keys, encryption and the pairing code. The same as extension/shared/crypto.js, see docs/FORMAT.md.
 package notesync.app.data
 
+import java.net.IDN
+import java.net.MalformedURLException
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URL
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -12,11 +15,15 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 private const val SALT = "notesync/v1"
 private const val IV_BYTES = 12
 private const val TAG_BITS = 128
 private const val KEY_BYTES = 32
+
+fun newVaultKey() = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
 
 fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
@@ -28,6 +35,12 @@ class Keys(vaultKey: ByteArray) {
     private val encryptKey = SecretKeySpec(derive("encrypt", 32), "AES")
     val token = derive("auth", 32).toHex()
     val vault = derive("vault", 16).toHex()
+
+    // All that a server knows of the token
+    val tokenHash get() = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).toHex()
+
+    // The secret ADMINS of a server: who may sync and add others. It has no key in it, so it opens nothing.
+    val adminSecret get() = JsonObject(mapOf(vault to JsonPrimitive(tokenHash))).toString()
 
     private fun hmac(key: ByteArray, data: ByteArray) =
         Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
@@ -78,6 +91,27 @@ fun makeCode(kind: String, server: String, vaultKey: ByteArray): String {
 private fun checkOf(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).copyOf(4).toHex()
 
 class Pairing(val server: String, val vaultKey: ByteArray)
+
+private val SCHEME = Regex("^[a-z]+://", RegexOption.IGNORE_CASE)
+private val HOST = Regex("[a-z0-9-]+(\\.[a-z0-9-]+)*")
+
+// What somebody typed as the address of their server, or null when it can't be one
+fun readAddress(text: String): String? {
+    val typed = text.trim()
+    return try {
+        val url = URL(if (SCHEME.containsMatchIn(typed)) typed else "https://$typed")
+        val host = IDN.toASCII(url.host).lowercase()
+        val scheme = url.protocol.lowercase()
+        // Without https only on this device itself, for testing
+        val isSafe = if (host == "localhost") scheme == "https" || scheme == "http" else scheme == "https" && '.' in host
+        val port = if (url.port == -1 || url.port == url.defaultPort) "" else ":${url.port}"
+        if (isSafe && url.userInfo == null && HOST.matches(host) && url.port <= 65_535) "$scheme://$host$port" else null
+    } catch (_: MalformedURLException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
 
 // Returns null for anything that isn't a complete, correctly copied code
 fun readCode(kind: String, code: String): Pairing? {

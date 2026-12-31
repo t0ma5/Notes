@@ -7,5 +7,12 @@
   },
   "devDependencies": {
     "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMINS": {
+        "description": "In the app or the extension: menu, Settings, Sync, My own server. Copy the line from there and paste it here."
+      }
+    }
   }
 }

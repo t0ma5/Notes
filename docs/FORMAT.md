@@ -5,7 +5,7 @@ The extension and the Android app both follow this file. The code in `extension/
 
 ## Keys
 
-One random 32-byte vault key, made on the PC, copied to the phone as a pairing code (QR or paste).
+One random 32-byte vault key, made on the first device or by `tools/new-vault.mjs`, copied to the others as a pairing code (QR or paste).
 From it, with HKDF-SHA256 (salt `notesync/v1`):
 
 | info | bytes | use |
@@ -134,6 +134,10 @@ The server knows the admin from its secret `ADMINS`, `{"<vault>": "<SHA-256 of t
 ```json
 {"people": {"add": [{"vault": "...", "tokenHash": "..."}], "remove": ["<vault>"]}}
 ```
+
+With empty lists this changes nothing, so a device asks it to find out whether a new server is ready for it (`extension/shared/check.js`).
+Errors that the admin can solve have a body: `{"error": "no admin"}` with status 503 when `ADMINS` is missing or can't be read, and
+`{"error": "unknown"}` with 404 or 401 when the vault or the token isn't one the server knows.
 
 Whoever is added can sync at once, whoever is removed is refused within a minute. Their records stay on the server. The
 admin's devices keep a record of kind `person` for each: `name`, `key` (base64url) and `created`. Backups leave those out.

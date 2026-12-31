@@ -32,6 +32,7 @@ import notesync.app.data.Http
 import notesync.app.data.Joined
 import notesync.app.data.Keys
 import notesync.app.data.LinkStore
+import notesync.app.data.Missing
 import notesync.app.data.Notes
 import notesync.app.data.PAIRING
 import notesync.app.data.Pairing
@@ -46,6 +47,7 @@ import notesync.app.data.Transport
 import notesync.app.data.ImageAnswer
 import notesync.app.data.Imported
 import notesync.app.data.makeCode
+import notesync.app.data.readAddress
 import notesync.app.data.mergeText
 import notesync.app.data.newDeviceId
 import notesync.app.data.readCode
@@ -72,6 +74,14 @@ class FakeServer : Transport {
     var failure: IOException? = null
     var loseAnswers = 0
     var beforeAnswer: () -> Unit = {}
+
+    // To the question whether it is ready for its admin
+    var ready = 200 to """{"people":true}"""
+
+    override suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer {
+        failure?.let { throw it }
+        return ImageAnswer(ready.first, ready.second.toByteArray())
+    }
 
     // As if its databases were from another time: what the devices built on is not there any more
     fun shift(by: Long) = vaults.values.forEach { vault ->
@@ -165,6 +175,7 @@ private class Link : LinkStore {
     override var joined: Set<String>? = null
     override var status = SyncStatus()
     override var imageFailures: String? = null
+    override var setupKey: String? = null
 }
 
 private class Device(transport: Transport, scope: CoroutineScope = CoroutineScope(StandardTestDispatcher())) {
@@ -221,6 +232,10 @@ class SyncTest {
         assertNull(readCode(SHARING, value("pairingCode")))
         val keys = Keys(pairing.vaultKey)
         assertEquals(value("token") to value("vault"), keys.token to keys.vault)
+        assertEquals(value("adminSecret"), keys.adminSecret)
+        for ((typed, address) in vectors.getValue("addresses").jsonArray.map { it.jsonArray }) {
+            assertEquals(typed.jsonPrimitive.content, address.jsonPrimitive.contentOrNull, readAddress(typed.jsonPrimitive.content))
+        }
         val record = Record.fromJson(Json.parseToJsonElement(value("recordJson")))
         assertEquals(value("data"), keys.encrypt(record, bytes("ivHex")))
         assertEquals(record, keys.decrypt(record.id, value("data")))
@@ -239,6 +254,43 @@ class SyncTest {
         assertEquals("http://localhost:8080", readCode(PAIRING, makeCode("http://localhost:8080"))?.server)
         assertFalse(runBlocking { phone.sync.connect("TN1.x") })
         assertFalse(phone.sync.isLinked)
+    }
+
+    @Test
+    fun `a server of one's own is only used once it is ready, with the key that was shown`() = runBlocking {
+        val secret = phone.sync.adminSecret()
+        // Still the same after a restart
+        assertEquals(secret, Sync(phone.notes, phone.link, CoroutineScope(StandardTestDispatcher()), server).adminSecret())
+        assertEquals(Missing.ADDRESS, phone.sync.setUp("notes"))
+        for ((answer, missing) in listOf(
+            (503 to """{"error":"no admin"}""") to Missing.NO_ADMIN,
+            (401 to """{"error":"unknown"}""") to Missing.OTHER_ADMIN,
+            (404 to """{"error":"unknown"}""") to Missing.OTHER_ADMIN,
+            (404 to "There is nothing here yet") to Missing.NO_SERVER,
+            (200 to "<h1>Hello</h1>") to Missing.NO_SERVER,
+            (200 to "[1]") to Missing.NO_SERVER,
+            (403 to "") to Missing.NO_SERVER,
+            (429 to "error code: 1027") to Missing.OFFLINE,
+            (522 to "") to Missing.OFFLINE,
+        )) {
+            server.ready = answer
+            assertEquals(answer.toString(), missing, phone.sync.setUp("notes.example.com"))
+        }
+        server.failure = IOException("no server")
+        assertEquals(Missing.OFFLINE, phone.sync.setUp("notes.example.com"))
+        assertFalse(phone.sync.isLinked)
+        assertEquals(secret, phone.sync.adminSecret())
+
+        server.failure = null
+        server.ready = 200 to """{"people":true}"""
+        phone.addText("From before")
+        assertNull(phone.sync.setUp(" Notes.example.com/ "))
+        val pairing = readCode(PAIRING, phone.sync.code!!)!!
+        assertEquals("https://notes.example.com" to secret, pairing.server to Keys(pairing.vaultKey).adminSecret)
+        assertNull(phone.link.setupKey)
+        // Another device joins with the code
+        assertTrue(pc.sync.connect(phone.sync.code!!))
+        assertEquals(listOf("From before"), pc.bodies())
     }
 
     @Test
@@ -809,6 +861,17 @@ class SyncTest {
         val wrong = Device(Http)
         wrong.sync.connect(makeCode(readCode(PAIRING, code)!!.server))
         assertEquals(Problem.REFUSED, wrong.sync.status.problem)
+
+        // Somebody else's server, and nothing at all
+        val address = readCode(PAIRING, code)!!.server
+        assertEquals(Missing.OTHER_ADMIN, Device(Http).sync.setUp(address))
+        assertEquals(Missing.OFFLINE, Device(Http).sync.setUp("http://localhost:9"))
+        // The admin's own key
+        val admin = Device(Http)
+        admin.link.setupKey = code.split('.')[2]
+        assertNull(admin.sync.setUp(address))
+        assertEquals(code.trim(), admin.sync.code)
+        assertNull(admin.sync.status.problem)
 
         assertTrue(device.sync.connect(code))
         assertNull(device.sync.status.problem)

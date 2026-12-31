@@ -1,5 +1,6 @@
 // The only part that talks to the server. The windows send it messages; it starts, syncs, and stops again by itself.
-import { deriveKeys, PAIRING, readCode } from '../shared/crypto.js'
+import { checkServer } from '../shared/check.js'
+import { deriveKeys, fromBase64Url, PAIRING, readCode } from '../shared/crypto.js'
 import { syncWithImages } from '../shared/images.js'
 import { isOld, retryWait, WAIT_AFTER_CHANGE } from '../shared/timing.js'
 import { dueIn, showDue } from './badge.js'
@@ -373,6 +374,10 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
   }
   if (message.addPerson || message.removePerson) {
     changePeople(engine => message.addPerson ? engine.addPerson(message.addPerson) : engine.removePerson(message.removePerson)).then(answer)
+    return true
+  }
+  if (message.check) {
+    checkServer(message.check, fromBase64Url(message.key)).then(answer)
     return true
   }
   const work = message === 'sync' ? sync() : link(message.link)

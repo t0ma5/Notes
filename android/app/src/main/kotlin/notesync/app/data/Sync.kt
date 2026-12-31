@@ -4,11 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.GeneralSecurityException
-import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +24,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -57,12 +57,17 @@ private const val TIMEOUT = 30_000
 private const val IMAGES_AT_ONCE = 6
 private const val WAIT_FOR_IMAGES = 10_000L
 // An image that can't be sent or got now waits before its next try, longer each time
+private const val MAX_ERROR_BYTES = 1000
 private const val FIRST_WAIT = 20_000L
 private const val LONGEST_WAIT = 60 * 60_000L
 // One that waits longer than this has failed several times. No sync is started for it any more, it goes along with others.
 private const val NOT_WORTH_IT = 10 * 60_000L
 
 enum class Problem { OFFLINE, REFUSED, UNREADABLE, TOO_LONG, SHARE_REFUSED }
+
+// What is missing when a server isn't ready for its admin. NO_ADMIN: it has no secret ADMINS, or one that can't be read.
+// OTHER_ADMIN: that secret is someone else's. NO_SERVER: something else than our server answers there.
+enum class Missing { ADDRESS, OFFLINE, NO_ADMIN, OTHER_ADMIN, NO_SERVER }
 
 enum class Joined { ADDED, NOT_YET, INCOMPLETE, PAIRING_CODE, OTHER_SERVER }
 
@@ -83,8 +88,22 @@ fun interface Transport {
     // Sends a request to the server and returns its answer, or throws
     suspend fun send(pairing: Pairing, keys: Keys, body: String): String
 
+    // Asks something that changes nothing, and that only the admin gets a yes for
+    suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer = ImageAnswer(404)
+
     // PUT or GET of the file of an image. share: the keys of the shared note it is in, or null.
     suspend fun image(pairing: Pairing, keys: Keys, method: String, id: String, share: Keys?, bytes: ByteArray? = null): ImageAnswer = ImageAnswer(404)
+}
+
+private fun InputStream.readUpTo(max: Int): ByteArray {
+    val bytes = ByteArray(max)
+    var size = 0
+    while (size < max) {
+        val count = read(bytes, size, max - size)
+        if (count < 0) break
+        size += count
+    }
+    return bytes.copyOf(size)
 }
 
 object Http : Transport {
@@ -104,7 +123,9 @@ object Http : Transport {
                     connection.outputStream.use { it.write(body) }
                 }
                 val status = connection.responseCode
-                ImageAnswer(status, if (status == 200) connection.inputStream.use { it.readBytes() } else null)
+                // What is wrong is told in a few words. Something else may answer with a whole page.
+                val stream = if (status == 200) connection.inputStream else connection.errorStream
+                ImageAnswer(status, stream?.use { if (status == 200) it.readBytes() else it.readUpTo(MAX_ERROR_BYTES) })
             } finally {
                 connection.disconnect()
             }
@@ -118,6 +139,9 @@ object Http : Transport {
             else -> throw IOException("Status ${answer.status}")
         }
     }
+
+    override suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer =
+        request(pairing, keys, "sync", "POST", mapOf("Content-Type" to "application/json"), """{"people":{"add":[],"remove":[]}}""".toByteArray())
 
     override suspend fun image(pairing: Pairing, keys: Keys, method: String, id: String, share: Keys?, bytes: ByteArray?): ImageAnswer {
         val headers = if (share == null) emptyMap() else mapOf("Share" to "${share.vault}.${share.token}")
@@ -133,6 +157,9 @@ interface LinkStore {
 
     // The images that could not be sent or got, as Sync writes them
     var imageFailures: String?
+
+    // The key for a server that is being set up, base64url
+    var setupKey: String?
 }
 
 private class Failure(val wait: Long, val until: Long)
@@ -212,6 +239,44 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         return true
     }
 
+    val code: String? get() = store.code
+
+    // A server of one's own. The key is made here and kept until it is used: people leave the app to set the server up.
+    private fun setupKey(): ByteArray {
+        val key = store.setupKey ?: Base64.getUrlEncoder().withoutPadding().encodeToString(newVaultKey()).also { store.setupKey = it }
+        return Base64.getUrlDecoder().decode(key)
+    }
+
+    fun adminSecret(): String = Keys(setupKey()).adminSecret
+
+    // Connects when the server at that address is ready. Returns what is missing, or null.
+    suspend fun setUp(address: String): Missing? {
+        val server = readAddress(address) ?: return Missing.ADDRESS
+        val pairing = Pairing(server, setupKey())
+        val answer = try {
+            transport.check(pairing, Keys(pairing.vaultKey))
+        } catch (_: IOException) {
+            return Missing.OFFLINE
+        }
+        val body = try {
+            answer.bytes?.decodeToString()?.let(Json::parseToJsonElement) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        fun said(name: String) = (body?.get(name) as? JsonPrimitive)?.contentOrNull
+        if (answer.status != 200 || said("people") != "true") {
+            return when {
+                said("error") == "no admin" -> Missing.NO_ADMIN
+                said("error") == "unknown" -> Missing.OTHER_ADMIN
+                answer.status == 429 || answer.status >= 500 -> Missing.OFFLINE
+                else -> Missing.NO_SERVER
+            }
+        }
+        connect(makeCode(PAIRING, server, pairing.vaultKey))
+        store.setupKey = null
+        return null
+    }
+
     // What backups are encrypted with, or null without a pairing code
     fun backupKeys(): Keys? = pairing()?.let { Keys(it.vaultKey) }
 
@@ -236,7 +301,7 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
 
     // Returns the id of the new person, or null when the server could not be reached
     suspend fun addPerson(name: String): String? {
-        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = newVaultKey()
         return if (changePeople(add = listOf(access(Keys(key))))) notes.addPerson(name, key) else null
     }
 
@@ -245,10 +310,7 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
         return changePeople(remove = listOf(JsonPrimitive(vault))).also { if (it) notes.update(id, "gone" to true) }
     }
 
-    private fun access(keys: Keys): JsonObject {
-        val tokenHash = MessageDigest.getInstance("SHA-256").digest(keys.token.toByteArray()).toHex()
-        return JsonObject(mapOf("vault" to JsonPrimitive(keys.vault), "tokenHash" to JsonPrimitive(tokenHash)))
-    }
+    private fun access(keys: Keys) = JsonObject(mapOf("vault" to JsonPrimitive(keys.vault), "tokenHash" to JsonPrimitive(keys.tokenHash)))
 
     private suspend fun tellPeople(pairing: Pairing, keys: Keys, add: List<JsonObject>, remove: List<JsonPrimitive>): Boolean {
         val people = JsonObject(mapOf("add" to JsonArray(add), "remove" to JsonArray(remove)))

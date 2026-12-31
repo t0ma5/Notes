@@ -148,6 +148,9 @@ class NotesApp : Application(), LinkStore {
     override var imageFailures: String?
         get() = settings.getString("imageFailures", null)
         set(value) = settings.edit().putString("imageFailures", value).apply()
+    override var setupKey: String?
+        get() = settings.getString("setupKey", null)
+        set(value) = settings.edit().putString("setupKey", value).apply()
 
     fun syncNow(): Job = scope.launch { sync?.sync() }
 

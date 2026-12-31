@@ -202,19 +202,24 @@ private fun Press(name: String, note: String, @DrawableRes icon: Int? = null, on
 
 @Composable
 private fun Setting(name: Int, note: Int?, isOn: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = SidePadding, vertical = 10.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
         Names(stringResource(name), note?.let { stringResource(it) }, Modifier.weight(1f))
-        // Flat and square like the rest, the same as in Gallery
-        Box(
-            Modifier.size(44.dp, 24.dp).background(if (isOn) colors.onSurface else colors.background).border(1.dp, if (isOn) colors.onSurface else colors.onSurfaceVariant).padding(5.dp),
-            if (isOn) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(Modifier.size(14.dp).background(if (isOn) colors.background else colors.onSurfaceVariant))
-        }
+        SwitchMark(isOn)
+    }
+}
+
+// Flat and square like the rest, the same as in Gallery
+@Composable
+fun SwitchMark(isOn: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(44.dp, 24.dp).background(if (isOn) colors.onSurface else colors.background).border(1.dp, if (isOn) colors.onSurface else colors.onSurfaceVariant).padding(5.dp),
+        if (isOn) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(14.dp).background(if (isOn) colors.background else colors.onSurfaceVariant))
     }
 }

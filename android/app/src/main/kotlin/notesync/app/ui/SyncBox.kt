@@ -1,6 +1,7 @@
 package notesync.app.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,9 +10,11 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -42,14 +45,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import notesync.app.NotesApp
 import notesync.app.R
 import notesync.app.data.Joined
 import notesync.app.data.Keys
+import notesync.app.data.Missing
 import notesync.app.data.Notes
 import notesync.app.data.PAIRING
+import notesync.app.data.PROJECT
 import notesync.app.data.Problem
 import notesync.app.data.Sync
 import notesync.app.data.SyncStatus
@@ -83,11 +88,12 @@ fun describe(status: SyncStatus): String {
 @Composable
 fun SyncBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -> Unit) {
     var askDisconnect by rememberSaveable { mutableStateOf(false) }
+    var isSettingUp by rememberSaveable { mutableStateOf(false) }
+    var showsCode by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
-    val app = LocalContext.current.applicationContext as NotesApp
     val resources = LocalResources.current
+    val code = sync.code
     val saveCode = {
-        val code = app.code
         if (activity != null && code != null) {
             scope.launch {
                 when (activity.savePairingCode(code)) {
@@ -100,7 +106,16 @@ fun SyncBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -
         onClose()
     }
     when {
-        !sync.isLinked -> ConnectBox(sync, scope, messages, onClose)
+        // It is linked before the first sync is through, and this box stays until then
+        isSettingUp -> SetupBox(sync, scope, messages, { isSettingUp = false }) {
+            isSettingUp = false
+            showsCode = true
+        }
+        !sync.isLinked || code == null -> ConnectBox(sync, scope, messages, { isSettingUp = true }, onClose)
+        showsCode -> GiveCodeBox(
+            stringResource(R.string.pairing_code), stringResource(R.string.own_code_text), code, messages,
+            Action(stringResource(R.string.save_code), strong = true, onClick = saveCode).takeIf { hasPasswordManager }, onClose,
+        )
         askDisconnect -> Question(
             stringResource(R.string.disconnect_question), stringResource(R.string.disconnect_text), stringResource(R.string.disconnect), onClose,
             {
@@ -110,9 +125,9 @@ fun SyncBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -
         )
         else -> ActionBox(
             stringResource(R.string.sync), describe(sync.status), onClose,
-            listOfNotNull(
+            listOf(
                 Action(stringResource(R.string.disconnect)) { askDisconnect = true },
-                Action(stringResource(R.string.save_code), onClick = saveCode).takeIf { hasPasswordManager },
+                Action(stringResource(R.string.code)) { showsCode = true },
                 Action(stringResource(R.string.sync_now)) { scope.launch { sync.sync() } },
                 Action(stringResource(R.string.close), strong = true, onClick = onClose),
             ),
@@ -121,19 +136,90 @@ fun SyncBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -
 }
 
 @Composable
-private fun ConnectBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -> Unit) {
+private fun ConnectBox(sync: Sync, scope: CoroutineScope, messages: Messages, onSetUp: () -> Unit, onClose: () -> Unit) {
     val resources = LocalResources.current
     val activity = LocalActivity.current
-    CodeBox(R.string.sync, R.string.sync_intro, R.string.connect, R.string.pairing_code, scope, onClose) { code ->
+    val own = Action(stringResource(R.string.own_server), onClick = onSetUp)
+    CodeBox(R.string.sync, R.string.sync_intro, R.string.connect, R.string.pairing_code, scope, onClose, own) { code ->
         if (!sync.connect(code)) {
             R.string.code_incomplete
         } else {
-            messages.show(resources.getString(if (sync.status.problem == null) R.string.connected else R.string.not_synced))
+            messages.show(resources.getString(sync.status.problem?.let(::textOf) ?: R.string.connected))
             if (hasPasswordManager && activity != null && sync.status.problem == null) {
                 scope.launch { activity.savePairingCode(code.trim()) }
             }
             null
         }
+    }
+}
+
+private const val GUIDE = "$PROJECT#your-own-server"
+
+@StringRes
+private fun textOf(missing: Missing): Int = when (missing) {
+    Missing.ADDRESS -> R.string.setup_address_wrong
+    Missing.OFFLINE -> R.string.setup_offline
+    Missing.NO_ADMIN -> R.string.setup_no_admin
+    Missing.OTHER_ADMIN -> R.string.setup_other_admin
+    Missing.NO_SERVER -> R.string.setup_no_server
+}
+
+// A new server and a new key. The key is made here, and the server only gets a line that tells who its admin is.
+@Composable
+private fun SetupBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -> Unit, onDone: () -> Unit) {
+    val resources = LocalResources.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val colors = MaterialTheme.colorScheme
+    val secret = remember { sync.adminSecret() }
+    var address by rememberSaveable { mutableStateOf("") }
+    var problem by remember { mutableStateOf<Int?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
+    val connect = {
+        if (!isBusy) {
+            isBusy = true
+            problem = null
+            scope.launch {
+                val missing = sync.setUp(address)
+                isBusy = false
+                if (missing != null) {
+                    problem = textOf(missing)
+                } else {
+                    messages.show(resources.getString(sync.status.problem?.let(::textOf) ?: R.string.connected))
+                    onDone()
+                }
+            }
+        }
+    }
+    ActionBox(
+        stringResource(R.string.own_server), stringResource(R.string.setup_intro), onClose,
+        listOf(Action(stringResource(R.string.cancel), onClick = onClose), Action(stringResource(if (isBusy) R.string.connecting else R.string.connect), strong = true) { connect() }),
+    ) {
+        val step = MaterialTheme.typography.bodyMedium
+        Text(stringResource(R.string.setup_line), color = colors.onSurfaceVariant, style = step)
+        Text(
+            secret, Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant).padding(14.dp), colors.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, style = step.copy(fontFamily = FontFamily.Monospace),
+        )
+        LineButton(stringResource(R.string.copy_line), {
+            scope.launch {
+                clipboard.setClipEntry(ClipData.newPlainText(null, secret).toClipEntry())
+                messages.show(resources.getString(R.string.copied))
+            }
+        })
+        Text(stringResource(R.string.setup_deploy), color = colors.onSurfaceVariant, style = step)
+        LineButton(stringResource(R.string.open_guide), {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, GUIDE.toUri()))
+            } catch (_: ActivityNotFoundException) {
+                messages.show(resources.getString(R.string.no_browser, GUIDE))
+            }
+        })
+        LineField(
+            address, { address = it }, stringResource(R.string.setup_address),
+            KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), KeyboardActions { connect() },
+            problem = problem?.let { stringResource(it) },
+        )
     }
 }
 
@@ -161,7 +247,7 @@ fun AddSharedBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose:
 @Composable
 private fun CodeBox(
     @StringRes title: Int, @StringRes intro: Int, @StringRes confirm: Int, @StringRes label: Int,
-    scope: CoroutineScope, onClose: () -> Unit, onCode: suspend (String) -> Int?,
+    scope: CoroutineScope, onClose: () -> Unit, extra: Action? = null, onCode: suspend (String) -> Int?,
 ) {
     val context = LocalContext.current
     var code by rememberSaveable { mutableStateOf("") }
@@ -203,8 +289,9 @@ private fun CodeBox(
     }
     ActionBox(
         stringResource(title), stringResource(intro), onClose,
-        listOf(
+        listOfNotNull(
             Action(stringResource(R.string.cancel), onClick = onClose),
+            extra,
             Action(stringResource(confirm)) { use(code) },
             Action(stringResource(R.string.scan), strong = true, onClick = scan),
         ),
@@ -281,7 +368,7 @@ fun ShareBox(
     }
     when {
         !sync.isLinked -> Question(title, stringResource(R.string.share_needs_sync), stringResource(R.string.set_up), onClose, onSetUp)
-        code != null -> GiveCodeBox(title, stringResource(R.string.share_code_text), code, messages, onClose)
+        code != null -> GiveCodeBox(title, stringResource(R.string.share_code_text), code, messages, onClose = onClose)
         // Closing it gives up the sharing
         isBusy -> ActionBox(title, stringResource(R.string.syncing), onClose, listOf(Action(stringResource(R.string.cancel), onClick = onClose)))
         else -> Question(stringResource(R.string.share_question), stringResource(R.string.share_text), title, onClose, share)
@@ -289,14 +376,14 @@ fun ShareBox(
 }
 
 @Composable
-private fun GiveCodeBox(title: String, text: String, code: String, messages: Messages, onClose: () -> Unit) {
+private fun GiveCodeBox(title: String, text: String, code: String, messages: Messages, save: Action? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     ActionBox(
         title, text, onClose,
-        listOf(
+        listOfNotNull(
             Action(stringResource(R.string.close), onClick = onClose),
             Action(stringResource(R.string.copy_code)) {
                 scope.launch {
@@ -307,7 +394,7 @@ private fun GiveCodeBox(title: String, text: String, code: String, messages: Mes
                     messages.show(resources.getString(R.string.copied))
                 }
             },
-            Action(stringResource(R.string.send_code), strong = true) {
+            save ?: Action(stringResource(R.string.send_code), strong = true) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code)
                 context.startActivity(Intent.createChooser(send, null))
             },

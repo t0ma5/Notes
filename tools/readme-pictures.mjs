@@ -77,7 +77,8 @@ async function openBrowser(folder) {
           }
           return result.value
         },
-        picture: async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, sessionId)).data, 'base64')
+        // clip: only a part of it, as { x, y, width, height }
+        picture: async clip => Buffer.from((await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }, sessionId)).data, 'base64')
       }
     },
     async close() {
@@ -154,6 +155,18 @@ async function makePictures(screenshots) {
       figure(screen(shot('readme-checklist')), 'Checklists') + figure(screen(shot('readme-text')), 'Markdown') + figure(home, 'Widgets'),
       'body { align-items: center; gap: 38px; height: 570px; }'
     )
+    const setup = await browser.open(server.address, 352, 640, 3)
+    await setup.run(`
+      const { showSync } = await import('/src/sync.js')
+      showSync(); button('My own server').click(); await wait(300)
+      const field = $('.setup input:not([readonly])')
+      field.value = 'notes.example.workers.dev'; field.blur()`)
+    const box = await setup.run("const { x, y, width, height } = $('#question').getBoundingClientRect(); return { x, y, width, height }")
+    const windows = page(
+      `<figure><img src="${image(await setup.picture(box))}" width="${box.width}"><figcaption>Browser</figcaption></figure><figure><img src="${image(shot('readme-setup'))}" width="${box.width}"><figcaption>Android</figcaption></figure>`,
+      'body { align-items: center; gap: 48px; height: 620px; } img { box-shadow: 0 18px 40px #0004; }'
+    )
+    writeFileSync(join(target, 'server.png'), await (await browser.open(windows, 880, 620)).picture())
     writeFileSync(join(target, 'sync.png'), await (await browser.open(sync, 880, 540)).picture())
     writeFileSync(join(target, 'phone.png'), await (await browser.open(phones, 880, 570)).picture())
   } finally {

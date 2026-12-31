@@ -294,6 +294,9 @@ body:has(> :is(#editor, #settings)[open]) { overflow: hidden; }
 .form { display: block; }
 .form > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
 
+#question .setup .actions:not(:last-child) { justify-content: flex-start; margin: -10px 0 24px; }
+#question .setup p:not(:first-of-type) { margin-bottom: 20px; }
+
 .qr { display: block; width: 100%; height: auto; margin-bottom: 20px; background: #fff; }
 .qr path { stroke: none; fill: #000; }
 .people { margin: 0 0 8px; padding: 0; list-style: none; }

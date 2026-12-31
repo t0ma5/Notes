@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ import notesync.app.R
 import notesync.app.data.Notes
 import notesync.app.ui.Caps
 import notesync.app.ui.NotesTheme
+import notesync.app.ui.SwitchMark
 import notesync.app.ui.lineBelow
 import notesync.app.ui.nameOf
 
@@ -65,8 +67,8 @@ class WidgetActivity : ComponentActivity() {
                 LockGate(app.lock) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val notes = app.notes ?: return@Surface
-                        WidgetChoice(notes, settings.look(widget)) { note, look ->
-                            settings.save(widget, note, look)
+                        WidgetChoice(notes, settings.look(widget), settings.showsTitle(widget)) { note, look, showsTitle ->
+                            settings.save(widget, note, look, showsTitle)
                             showWidgets(this, notes)
                             setResult(Activity.RESULT_OK, result)
                             finish()
@@ -79,8 +81,9 @@ class WidgetActivity : ComponentActivity() {
 }
 
 @Composable
-private fun WidgetChoice(notes: Notes, startLook: Look, onChoose: (String, Look) -> Unit) {
+private fun WidgetChoice(notes: Notes, startLook: Look, startTitle: Boolean, onChoose: (String, Look, Boolean) -> Unit) {
     var look by rememberSaveable { mutableStateOf(startLook) }
+    var showsTitle by rememberSaveable { mutableStateOf(startTitle) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.safeDrawingPadding().padding(horizontal = 20.dp)) {
         Caps(stringResource(R.string.background), Modifier.padding(top = 20.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
@@ -90,6 +93,10 @@ private fun WidgetChoice(notes: Notes, startLook: Look, onChoose: (String, Look)
                     Caps(stringResource(choice.label), Modifier.lineBelow(choice == look), color = if (choice == look) colors.onSurface else colors.onSurfaceVariant)
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().toggleable(showsTitle, role = Role.Switch) { showsTitle = it }.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.show_title), Modifier.weight(1f), colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+            SwitchMark(showsTitle)
         }
         Caps(stringResource(R.string.choose_note), Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
         val list = notes.list()
@@ -101,7 +108,7 @@ private fun WidgetChoice(notes: Notes, startLook: Look, onChoose: (String, Look)
                 HorizontalDivider(color = colors.outlineVariant)
                 Text(
                     nameOf(notes, note).ifEmpty { stringResource(R.string.untitled) },
-                    Modifier.fillMaxWidth().clickable { onChoose(note.id, look) }.padding(vertical = 16.dp),
+                    Modifier.fillMaxWidth().clickable { onChoose(note.id, look, showsTitle) }.padding(vertical = 16.dp),
                     colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
                 )
             }

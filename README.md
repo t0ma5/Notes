@@ -2,8 +2,10 @@
 
 Notes and checklists that sync, encrypted, between an Android app and a browser extension.
 
-Both work on their own, without an account. To sync them you need a server of your own: a Cloudflare Worker, which fits
-the free plan (see [Deploy the server](#deploy-the-server)), or a pairing code from someone who has one.
+**Use it yourself**, without changing any code:
+
+- **On one device:** install the [extension](#install-the-extension) or the [app](#install-the-android-app). No account, no server.
+- **Synced:** start [your own server](#your-own-server) with a button, free at Cloudflare. Or get a pairing code from someone who has one.
 
 ![The same notes in the small window of the browser and in the Android app](docs/pictures/sync.png)
 
@@ -15,10 +17,11 @@ the free plan (see [Deploy the server](#deploy-the-server)), or a pairing code f
 | `extension/shared/` | Encryption, merging and the sync engine, used by the extension and the tests |
 | `android/` | The Android app, in Compose. Built on GitHub (Actions → Android), never needs a local build |
 | `worker/` | The Cloudflare Worker. A Durable Object keeps the encrypted records in its own SQLite database |
+| `wrangler.jsonc` | The settings for the button that starts a server. `worker/wrangler.jsonc` is for a domain of your own |
 | `docs/FORMAT.md` | The sync format, also for the Android app |
 | `test/` | `npm test`. `shared/vectors.json` holds fixed values the Android app must reproduce |
 | `tools/serve.mjs` | Shows the extension's page at a local address, for trying changes |
-| `tools/readme-pictures.mjs` | Makes the pictures above from the real app and extension, with made-up notes |
+| `tools/readme-pictures.mjs` | Makes the pictures here from the real app and extension, with made-up notes |
 | `tools/runtime-check.mjs` | Syncs two devices through the Worker in Cloudflare's runtime, on this PC only |
 
 ## Install the extension
@@ -82,12 +85,48 @@ Extension  ──┘                               └─ one object with the li
 
 The exact format is in `docs/FORMAT.md`.
 
-## Deploy the server
+## Your own server
 
-1. `node tools/new-vault.mjs https://<address>` makes the pairing code of the admin, and the secret that tells the
+Without a server the notes stay on the device they were written on, and everything else works. To sync you need one of these:
+
+- **A pairing code from someone who has a server.** They add you in Settings → People. Then nothing below is needed.
+- **A server of your own**, with the steps below. No code has to be changed, and it needs no terminal and no domain.
+
+You need free accounts at [Cloudflare](https://dash.cloudflare.com/sign-up) and GitHub. It is easiest to start in the browser
+extension, because the phone can scan the code from there. The app has the same window.
+
+![The window My own server in the browser extension and in the Android app: a line to copy, the guide, and a field for the address](docs/pictures/server.png)
+
+1. Menu → Settings → Sync → **My own server** → Copy line. The key for your notes is made on your device and stays there. The
+   line only tells the server who its admin is; nobody can read notes with it.
+2. Press this button, sign in, and paste the line where it asks for `ADMINS`:
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/t0ma5/Notes)
+
+   It makes a copy of this repository in your GitHub account and starts the server from it. If it doesn't ask for `ADMINS`, add it afterwards: in
+   Cloudflare open the Worker → Settings → Variables and Secrets → Add → type Secret, name `ADMINS`.
+3. Cloudflare shows the address of the Worker, such as `notes-server.name.workers.dev`. Type it into the window and press
+   Connect. If something is missing, the window says what.
+4. Save the pairing code it shows then. Your other devices join with it: Add phone in the extension, or Code in the app.
+
+Whoever has the pairing code can read the notes, and without it a new device can't join. Nobody can recover it for you.
+
+**What to know about a free address.** Anyone can send requests to a `workers.dev` address, and the firewall rule from
+[How the server works](#how-the-server-works) can't protect it. Strangers get nothing, but each request counts for the
+100,000 a day of the free plan. When they are used up, syncing stops until the next day (midnight UTC), and so do your other Workers in that
+account. The notes stay on your devices. A domain of your own avoids that, see below.
+
+**Newer versions of the server.** Your copy doesn't update by itself. The release notes say when the server has changed; then
+bring your copy up to date from this repository, and Cloudflare deploys it.
+
+### With your own domain, from the command line
+
+This needs Node, and a domain that is already at Cloudflare.
+
+1. `npm ci`, then `node tools/new-vault.mjs https://<address>`. It makes the pairing code of the admin, and the secret that tells the
    server who that is. Both are in `.tools/`, which is not in git.
 2. In `worker/`: `npx wrangler deploy --domain <address without https://> --secrets-file ../.tools/secrets.json`.
-   The address is not in `wrangler.jsonc`, because this repository is public.
+   The address is not in `wrangler.jsonc`, because this repository is public. This server has no `workers.dev` address.
 3. In the extension: menu → Settings → Sync, paste the code. Then Add phone, and scan it with the app.
 
 ## Other people
@@ -98,8 +137,6 @@ The admin made the codes, so the admin could read those notes.
 
 To share one note, choose Share in its menu and give the other person that code. A pairing code is for your own
 devices only.
-
-Keep the pairing code somewhere safe: whoever has it can read the notes, and without it a new device can't join.
 
 ## Runtime check
 
@@ -157,7 +194,7 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 - **Shortcuts** (Android): long press on the app icon → New note, New checklist or Search.
 - **Button in the quick settings** (Android): a new note from any app, next to Wi-Fi and the flashlight. Settings → Button for a
   new note adds it on Android 13 or later. Before that, edit the quick settings and drag New note into them.
-- **Pairing code in the password manager** (Android): offered after connecting, and later in Settings → Sync → Save code
+- **Pairing code in the password manager** (Android): offered after connecting, and later in Settings → Sync → Code → Save code
   (Android 14 or later). Whoever loses all devices needs this code: nobody can open the notes or backups without it.
 - **Reminders:** note menu → Remind me. A due one stays on top of the list until it is done. They only show while the
   notes are open; there are no system notifications.
@@ -194,8 +231,8 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 Long press on the home screen → Widgets → Note. It shows a note or a list, and scrolls when it is longer. In a
 list the square ticks a row; a tap on the text or the title opens the note. The `+` of a checklist or counter opens a small
 field over the home screen: every Enter adds a row, and what is still typed is added when it closes. Done rows can be brought
-back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background: clear, which is fully transparent and what it starts with, glass or dark. It syncs every
-30 minutes, and after every tick.
+back there too. It works without the app lock, like the squares. Long press → Reconfigure changes the note or the background: clear, which is fully transparent and what it starts with, glass or dark. Show title
+hides the title of the note there; it stays when there is nothing else to show. The widget syncs every 30 minutes, and after every tick.
 
 ## Licence
 

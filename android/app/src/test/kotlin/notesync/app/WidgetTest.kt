@@ -17,6 +17,8 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -29,17 +31,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.Duration
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import notesync.app.data.CHECKLIST
 import notesync.app.data.TEXT
 import notesync.app.widget.AddActivity
@@ -51,6 +42,18 @@ import notesync.app.widget.WidgetSettings
 import notesync.app.widget.buildWidget
 import notesync.app.widget.rowsOf
 import notesync.app.widget.showWidgets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -75,9 +78,9 @@ class WidgetTest {
         }
     }
 
-    private fun place(note: String, look: Look): Int {
+    private fun place(note: String, look: Look, showsTitle: Boolean = true): Int {
         val id = shadowOf(manager).createWidget(NoteWidget::class.java, R.layout.widget)
-        WidgetSettings(app).save(id, note, look)
+        WidgetSettings(app).save(id, note, look, showsTitle)
         showWidgets(app, notes)
         run()
         return id
@@ -203,6 +206,28 @@ class WidgetTest {
     }
 
     @Test
+    fun `a title can be hidden, unless there is nothing else`() {
+        val list = shopping()
+        val widget = place(list, Look.DARK, showsTitle = false)
+        fun titleOf(id: Int) = framed(id).findViewById<View>(R.id.widget_title).visibility
+        assertEquals(View.GONE, titleOf(widget))
+        assertEquals(View.VISIBLE, framed(widget).findViewById<View>(R.id.widget_add).visibility)
+        assertEquals(View.VISIBLE, titleOf(place(list, Look.DARK)))
+        picture(listOf(widget), "widget-title-hidden")
+        val text = notes.addNote(TEXT, null)
+        notes.update(text, "title" to "Only a title")
+        val other = place(text, Look.CLEAR, showsTitle = false)
+        assertEquals(View.VISIBLE, titleOf(other))
+        notes.update(text, "body" to "And a text")
+        assertEquals(View.GONE, titleOf(other))
+        // The widget still says which note to choose
+        notes.update(text, "trashed" to 1)
+        assertEquals(View.VISIBLE, titleOf(other))
+        WidgetSettings(app).forget(other)
+        assertTrue(WidgetSettings(app).showsTitle(other))
+    }
+
+    @Test
     fun `the plus adds rows over the home screen`() {
         val list = shopping()
         val widget = place(list, Look.CLEAR)
@@ -259,6 +284,8 @@ class WidgetTest {
         val intent = Intent(app, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
         ActivityScenario.launchActivityForResult<WidgetActivity>(intent).use { scenario ->
             rule.onNodeWithText("Clear").performClick()
+            rule.onNodeWithText("Show title").assertIsOn().performClick()
+            rule.onNodeWithText("Show title").assertIsOff()
             rule.onNodeWithText("Shopping").assertIsDisplayed()
             scenario.onActivity { activity ->
                 val view = activity.window.decorView
@@ -271,6 +298,7 @@ class WidgetTest {
             assertEquals(android.app.Activity.RESULT_OK, scenario.result.resultCode)
         }
         assertEquals(list to Look.CLEAR, WidgetSettings(app).note(widget) to WidgetSettings(app).look(widget))
+        assertFalse(WidgetSettings(app).showsTitle(widget))
         assertEquals(1, manager.getAppWidgetIds(ComponentName(app, NoteWidget::class.java)).size)
     }
 

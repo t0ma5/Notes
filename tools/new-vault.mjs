@@ -1,9 +1,9 @@
-// For a new server: node tools/new-vault.mjs <https://address of the server>
+// For a new server that is deployed from the command line: node tools/new-vault.mjs <https://address of the server>
 // Makes the pairing code of the admin, and the secret that tells the server who that is. Both stay on this PC, in .tools/
 // (not in git). Nothing secret is printed. The admin adds everyone else in the app: menu, People.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { deriveKeys, makeCode, newVaultKey, PAIRING, readCode, sha256, toHex } from '../extension/shared/crypto.js'
+import { adminSecret, deriveKeys, makeCode, newVaultKey, PAIRING, readCode } from '../extension/shared/crypto.js'
 
 const address = process.argv[2]
 const folder = join(import.meta.dirname, '../.tools')
@@ -25,9 +25,8 @@ const code = await makeCode(PAIRING, new URL(address).origin, vaultKey)
 if (!await readCode(PAIRING, code)) {
   stop('The address must start with https://')
 }
-const { token, vault } = await deriveKeys(vaultKey)
-const admins = { [vault]: toHex(await sha256(new TextEncoder().encode(token))) }
+const ADMINS = await adminSecret(await deriveKeys(vaultKey))
 mkdirSync(folder, { recursive: true })
 writeFileSync(codeFile, `${code}\n`)
-writeFileSync(join(folder, 'secrets.json'), JSON.stringify({ ADMINS: JSON.stringify(admins) }))
+writeFileSync(join(folder, 'secrets.json'), JSON.stringify({ ADMINS }))
 console.log(`Written: ${codeFile} and secrets.json next to it`)

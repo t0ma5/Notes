@@ -1,0 +1,15 @@
+{
+  // The server for everyone who wants one of their own, with the button in README.md. It gets a free address on workers.dev.
+  // With an address of your own, deploy in worker/ instead: that one has no address on workers.dev.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "notes-server",
+  "main": "worker/src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "VAULT", "class_name": "Vault" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }]
+  // Secret: ADMINS, the line that the app shows in Settings, Sync, My own server
+}

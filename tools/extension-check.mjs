@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deriveKeys, makeCode, newVaultKey, PAIRING } from '../extension/shared/crypto.js'
+import { deriveKeys, makeCode, newVaultKey, PAIRING, readCode } from '../extension/shared/crypto.js'
 import { startServer } from './local-server.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'notesync-check-'))
@@ -156,6 +156,44 @@ const sync = 'await chrome.runtime.sendMessage("sync"); await wait(200);'
 const bodyOf = title => `
   button(${JSON.stringify(title)}).click(); await wait(50); if (button('Edit')) button('Edit').click(); const body = $('#editor .body');`
 
+// Someone sets up a server of their own: the line of the extension is all that the server gets
+async function checkSetup(page) {
+  const own = await makeEmptyServer()
+  const say = expected => `button('Connect').click(); await until(() => $('#question .error')?.textContent === ${JSON.stringify(expected)});`
+  const secret = await page.run(`await setting('Sync'); button('My own server').click(); await until(() => $('.setup'))
+    let copied; navigator.clipboard.writeText = async text => { copied = text }
+    button('Copy line').click(); await wait(100)
+    type($('.setup input:not([readonly])'), 'notes'); ${say('This is not an address. It looks like notes.name.workers.dev.')}
+    type($('.setup input:not([readonly])'), 'http://localhost:9'); ${say('The server can’t be reached. A new address can take a few minutes.')}
+    type($('.setup input:not([readonly])'), 'http://localhost:${port}'); ${say('The server has another line in its secret ADMINS. Paste the one above there.')}
+    type($('.setup input:not([readonly])'), '${own.address}'); ${say('The server has no admin yet. Add the line above as its secret ADMINS.')}
+    return copied`)
+  await page.picture('setup')
+  await own.setAdmins(secret)
+  // Closed meanwhile, it still has the same line
+  assert.equal(await page.run("button('Cancel').click(); await wait(100); await setting('Sync'); button('My own server').click(); await until(() => $('.setup')); return $('.setup input[readonly]').value"), secret)
+  const made = await page.run(`let copied; navigator.clipboard.writeText = async text => { copied = text }
+    type($('.setup input:not([readonly])'), '${own.address}/'); button('Connect').click(); await until(() => $('.qr'))
+    button('Copy code').click(); await wait(100); button('Close').click(); await wait(100); return copied`)
+  assert.equal((await readCode(PAIRING, made)).server, own.address)
+  await page.run("await until(() => $('#sync-state').textContent === ''); await setting('Sync'); button('Disconnect').click(); await wait(200); button('Disconnect').click(); await wait(500)")
+  await own.stop()
+  console.log('a server of its own: tells what is missing, and connects with the key that was made here')
+}
+
+async function makeEmptyServer() {
+  let runtime = await startServer([], join(folder, 'own'))
+  const { port: at } = await runtime.ready
+  return {
+    address: `http://localhost:${at}`,
+    async setAdmins(secret) {
+      await runtime.dispose()
+      runtime = await startServer(secret, join(folder, 'own'), at)
+    },
+    stop: () => runtime.dispose()
+  }
+}
+
 const [a, b] = await Promise.all([openBrowser('a'), openBrowser('b')])
 let failed = true
 try {
@@ -164,6 +202,7 @@ try {
   await pageA.run(importNotes + 'type($("#search"), "")')
   assert.equal(await pageA.run(`await setting('Sync');
     type($('#question input'), 'TN1.wrong'); button('Connect').click(); await wait(200); const text = $('#question .error').textContent; button('Cancel').click(); return text`), 'This code is not complete.')
+  await checkSetup(pageB)
   await pageA.run(connect)
   await pageB.run(importNotes + connect)
   assert.deepEqual(await pageB.run('return titles()'), ['Plan', 'Shopping'])

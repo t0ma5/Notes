@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { decryptRecord, deriveKeys, encryptRecord, makeCode, newVaultKey, PAIRING, readCode, SHARING, toHex } from '../extension/shared/crypto.js'
+import { checkServer } from '../extension/shared/check.js'
+import { adminSecret, decryptRecord, deriveKeys, encryptRecord, makeCode, newVaultKey, PAIRING, readAddress, readCode, SHARING, toHex } from '../extension/shared/crypto.js'
 import { checkRecord, Clock, doneLike, hasWords, linesWith, marksIn, mergeText, newId, orderBetween, renameTagIn, rowsIn, searchWords, tagsIn } from '../extension/shared/records.js'
 import { makeServer } from './helpers.js'
 
@@ -46,13 +47,14 @@ test('fixed values', async () => {
     data: await encryptRecord(encryptKey, record, iv),
     pairingCode: await makeCode(PAIRING, 'https://notes.example.com', vaultKey),
     sharingCode: await makeCode(SHARING, 'https://notes.example.com', vaultKey),
+    adminSecret: await adminSecret({ token, vault }),
     orders: [['', null], ['V', null], ['z', null], ['', 'V'], ['', '1'], ['V', 'W'], ['V', 'VV']].map(([a, b]) => [a, b, orderBetween(a, b)])
   }
   const file = new URL('./shared/vectors.json', import.meta.url)
   if (!existsSync(file)) {
     writeFileSync(file, JSON.stringify(actual, null, 2) + '\n')
   }
-  const { tags, renamedTags, rows, noteRows, search, lines, doneLike, files, newer, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
+  const { tags, renamedTags, rows, noteRows, search, lines, doneLike, files, newer, addresses, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(actual, expected)
 })
 
@@ -67,6 +69,41 @@ test('records from outside: which are refused, and which fields are dropped', ()
       assert.throws(check, JSON.stringify(f))
     }
   }
+})
+
+test('the address of a server as people type it', () => {
+  for (const [text, expected] of vectors.addresses) {
+    assert.equal(readAddress(text), expected, text)
+  }
+})
+
+test('what a new server still needs is told', async () => {
+  const vaultKey = newVaultKey()
+  const server = await makeServer(vaultKey)
+  const check = (key, answer) => checkServer('https://sync.test', key, answer ?? ((url, init) => server.fetch(url.slice('https://sync.test'.length), init)))
+  assert.equal(await check(vaultKey), 'ok')
+  assert.equal(await check(newVaultKey()), 'unknown')
+  // Only the admin sets up a server
+  const friendKey = newVaultKey()
+  const { token, vault } = await deriveKeys(friendKey)
+  await server.fetch(`/v1/${server.keys.vault}/sync`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${server.keys.token}` },
+    body: JSON.stringify({ people: { add: [{ vault, tokenHash: JSON.parse(await adminSecret({ token, vault }))[vault] }], remove: [] } })
+  })
+  assert.equal(await check(friendKey), 'other')
+  // The line of the app is the whole secret
+  server.env = { ADMINS: await adminSecret(await deriveKeys(vaultKey)) }
+  assert.equal(await check(vaultKey), 'ok')
+  for (const ADMINS of [undefined, '', 'TN1.x', '{}']) {
+    server.env = { ADMINS }
+    assert.equal(await check(vaultKey), 'no admin')
+  }
+  assert.equal(await check(vaultKey, async () => { throw new TypeError('Failed to fetch') }), 'offline')
+  assert.equal(await check(vaultKey, async () => new Response('error code: 1027', { status: 429 })), 'offline')
+  assert.equal(await check(vaultKey, async () => new Response('<h1>Hello</h1>')), 'other')
+  assert.equal(await check(vaultKey, async () => new Response('{"people":false}')), 'other')
+  assert.equal(await check(vaultKey, async () => new Response('There is nothing here yet', { status: 404 })), 'other')
 })
 
 test('tags written in a text', () => {

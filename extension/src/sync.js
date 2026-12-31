@@ -1,9 +1,11 @@
 // What a window shows about the sync: connect, status, the QR code for the phone
-import { deriveKeys, makeCode, PAIRING, readCode, SHARING } from '../shared/crypto.js'
+import { adminSecret, deriveKeys, fromBase64Url, makeCode, newVaultKey, PAIRING, readAddress, readCode, SHARING, toBase64Url } from '../shared/crypto.js'
 import { getField } from '../shared/records.js'
 import { ask, h, labelled, showBox, showMessage } from './dom.js'
 import { showTime } from './time.js'
-import { getMeta, tellBackground } from './storage.js'
+import { getMeta, setMeta, tellBackground } from './storage.js'
+
+const GUIDE = 'https://github.com/t0ma5/Notes#your-own-server'
 
 let link
 let status
@@ -98,43 +100,128 @@ function showConnect() {
     return
   }
   const field = h('input', { type: 'text', className: 'mono', autocomplete: 'off', spellcheck: false, placeholder: 'TN1.…' })
-  const error = h('p', { className: 'error', role: 'alert', hidden: true })
-  const tell = (text, isError = false) => {
-    error.textContent = text
-    error.className = isError ? 'error' : ''
-    error.hidden = false
-  }
-  const fail = text => tell(text, true)
+  const { line, tell, connect } = connecting()
   const close = showBox(h('form', {
     onsubmit: async event => {
       event.preventDefault()
       const code = await readCode(PAIRING, field.value)
       if (!code) {
-        fail('This code is not complete.')
-        return
+        tell('This code is not complete.', true)
+      } else if (await connect(code.server, () => tellBackground({ link: field.value.trim() }))) {
+        close()
+        await read()
+        showMessage(status?.problem ? describe() : 'Connected')
       }
-      tell('If the browser asks for permission, allow it.')
-      try {
-        if (!await chrome.permissions.request({ origins: [`${code.server}/*`] })) {
-          fail('Without this permission the server can’t be reached.')
-          return
-        }
-        tell('Connecting…')
-        await tellBackground({ link: field.value.trim() })
-      } catch {
-        // After an update the page is new at once, the permissions and the background script only after a reload
-        fail('The extension was updated. Press its reload button in brave://extensions, then try again.')
-        return
-      }
-      close()
-      await read()
-      showMessage(status?.problem ? describe() : 'Connected')
     }
   },
   h('h2', {}, 'Sync'),
   h('p', {}, 'Paste the pairing code. Notes that are already here are added to the synced ones.'),
   labelled('Pairing code', field),
-  error,
+  line,
+  h('div', { className: 'actions' },
+    button('Cancel', () => close()),
+    button('My own server', showSetup),
+    h('button', { className: 'text-button primary' }, 'Connect'))))
+}
+
+// The line below a field that tells how connecting goes, and what connects
+function connecting() {
+  const line = h('p', { className: 'error', role: 'alert', hidden: true })
+  const tell = (text, isError = false) => {
+    line.textContent = text
+    line.className = isError ? 'error' : ''
+    line.hidden = false
+  }
+  let isBusy = false
+  return {
+    line,
+    tell,
+    // Gets the permission for the server first. Resolves to whether work() was done and didn't give false.
+    async connect(server, work) {
+      if (isBusy) {
+        return false
+      }
+      isBusy = true
+      tell('If the browser asks for permission, allow it.')
+      try {
+        if (!await chrome.permissions.request({ origins: [`${server}/*`] })) {
+          tell('Without this permission the server can’t be reached.', true)
+          return false
+        }
+        tell('Connecting…')
+        return await work() !== false
+      } catch {
+        // After an update the page is new at once, the permissions and the background script only after a reload
+        tell('The extension was updated. Press its reload button in brave://extensions, then try again.', true)
+        return false
+      } finally {
+        isBusy = false
+      }
+    }
+  }
+}
+
+// What is missing when a server isn't ready, see shared/check.js
+const MISSING = {
+  offline: 'The server can’t be reached. A new address can take a few minutes.',
+  'no admin': 'The server has no admin yet. Add the line above as its secret ADMINS.',
+  unknown: 'The server has another line in its secret ADMINS. Paste the one above there.',
+  other: 'There is no Notes server at this address.'
+}
+
+// A new server and a new key. The key is made here, and the server only gets a line that tells who its admin is.
+async function showSetup() {
+  // Kept until it is used: people leave this window to go to Cloudflare, and come back
+  let key = await getMeta('setup')
+  if (!key) {
+    key = toBase64Url(newVaultKey())
+    await setMeta('setup', key)
+  }
+  const secret = await adminSecret(await deriveKeys(fromBase64Url(key)))
+  const shown = h('input', { type: 'text', className: 'mono', readOnly: true, value: secret, onfocus: event => event.target.select() })
+  const field = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'notes.name.workers.dev' })
+  const { line, tell, connect } = connecting()
+  const close = showBox(h('form', {
+    className: 'setup',
+    onsubmit: async event => {
+      event.preventDefault()
+      const server = readAddress(field.value)
+      if (!server) {
+        tell('This is not an address. It looks like notes.name.workers.dev.', true)
+        return
+      }
+      const code = await makeCode(PAIRING, server, fromBase64Url(key))
+      const isConnected = await connect(server, async () => {
+        const found = await tellBackground({ check: server, key })
+        if (found !== 'ok') {
+          tell(MISSING[found], true)
+          return false
+        }
+        return tellBackground({ link: code })
+      })
+      if (!isConnected) {
+        return
+      }
+      await setMeta('setup', undefined)
+      close()
+      await read()
+      await showCode('Connected', 'This is your pairing code. Keep it somewhere safe: without it no other device can join, and whoever has it can read all your notes. In the Android app: menu, Settings, Sync, Scan.', code)
+      if (status?.problem) {
+        showMessage(describe())
+      }
+    }
+  },
+  h('h2', {}, 'My own server'),
+  h('p', {}, 'It runs in your own account at Cloudflare. The free plan is enough.'),
+  labelled('1. Copy this line. It makes you the admin, and opens no notes.', shown),
+  h('div', { className: 'actions' }, button('Copy line', async () => {
+    await navigator.clipboard.writeText(secret)
+    showMessage('Copied')
+  })),
+  h('p', {}, '2. Put the server on Cloudflare, with the button in the guide. Where it asks for ADMINS, paste the line.'),
+  h('div', { className: 'actions' }, button('Open guide', () => window.open(GUIDE, '_blank', 'noopener'))),
+  labelled('3. Type the address that the server got.', field),
+  line,
   h('div', { className: 'actions' }, button('Cancel', () => close()), h('button', { className: 'text-button primary' }, 'Connect'))))
 }
 

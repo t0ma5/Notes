@@ -83,6 +83,22 @@ export async function makeCode(kind, server, vaultKey) {
   return `${text}.${await check(text)}`
 }
 
+// The secret ADMINS of a server: who may sync and add others. It has no key in it, so it opens nothing.
+export const adminSecret = async ({ vault, token }) => JSON.stringify({ [vault]: toHex(await sha256(encoder.encode(token))) })
+
+// What somebody typed as the address of their server, or null when it can't be one
+export function readAddress(text) {
+  const typed = text.trim()
+  try {
+    const { protocol, hostname, origin, username } = new URL(/^[a-z]+:\/\//i.test(typed) ? typed : `https://${typed}`)
+    // Without https only on this device itself, for testing
+    const isSafe = hostname === 'localhost' ? /^https?:$/.test(protocol) : protocol === 'https:' && hostname.includes('.')
+    return isSafe && !username ? origin : null
+  } catch {
+    return null
+  }
+}
+
 // Returns null for anything that isn't a complete, correctly copied code
 export async function readCode(kind, code) {
   try {

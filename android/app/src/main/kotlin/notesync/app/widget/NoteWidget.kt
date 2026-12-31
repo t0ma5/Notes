@@ -53,8 +53,10 @@ class WidgetSettings(context: Context) {
 
     fun note(widget: Int): String? = stored.getString("note-$widget", null)
     fun look(widget: Int): Look = Look.entries.find { it.name == stored.getString("look-$widget", null) } ?: Look.CLEAR
-    fun save(widget: Int, note: String, look: Look) = stored.edit().putString("note-$widget", note).putString("look-$widget", look.name).apply()
-    fun forget(widget: Int) = stored.edit().remove("note-$widget").remove("look-$widget").apply()
+    fun showsTitle(widget: Int): Boolean = stored.getBoolean("title-$widget", true)
+    fun save(widget: Int, note: String, look: Look, showsTitle: Boolean = true) =
+        stored.edit().putString("note-$widget", note).putString("look-$widget", look.name).putBoolean("title-$widget", showsTitle).apply()
+    fun forget(widget: Int) = stored.edit().remove("note-$widget").remove("look-$widget").remove("title-$widget").apply()
 }
 
 class NoteWidget : AppWidgetProvider() {
@@ -106,7 +108,13 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     views.setInt(R.id.widget, "setBackgroundResource", settings.look(widget).background)
     val note = settings.note(widget)?.let(notes::current)?.let(notes::get)?.takeIf { it.number("trashed") == 0L }
 
-    val title = if (note == null) context.getString(R.string.choose_note) else note.text("title")
+    val rows = note?.let { rowsOf(context, notes, it) }.orEmpty()
+    val title = when {
+        note == null -> context.getString(R.string.choose_note)
+        // With nothing below it, a hidden title would leave nothing to see or to tap
+        settings.showsTitle(widget) || rows.isEmpty() -> note.text("title")
+        else -> ""
+    }
     views.setTextViewText(R.id.widget_title, title)
     views.setViewVisibility(R.id.widget_title, if (title.isEmpty()) View.GONE else View.VISIBLE)
     // The + is beside the title, or beside the rows when there is no title
@@ -142,7 +150,7 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
         },
     )
     val items = RemoteViewsCompat.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
-    note?.let { rowsOf(context, notes, it) }.orEmpty().forEachIndexed { i, row -> items.addItem(row.id?.hashCode()?.toLong() ?: i.toLong(), row.build(context)) }
+    rows.forEachIndexed { i, row -> items.addItem(row.id?.hashCode()?.toLong() ?: i.toLong(), row.build(context)) }
     RemoteViewsCompat.setRemoteAdapter(context, views, widget, R.id.widget_rows, items.build())
     return views
 }

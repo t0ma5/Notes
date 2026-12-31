@@ -32,6 +32,8 @@ defaults:
 # Actions are pinned to commit SHAs (tag in the comment), so a moved tag can't change what runs
 jobs:
   check:
+    # Not by itself in a copy, such as the one that the button for the server makes
+    if: github.event_name != 'push' || github.repository == 't0ma5/Notes'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -70,6 +72,7 @@ jobs:
             android/app/build/screenshots
 
   build:
+    if: github.event_name != 'push' || github.repository == 't0ma5/Notes'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

@@ -2,14 +2,11 @@
 
 The Android app, and version EXTENSION of the browser extension.
 
-1. **Sync stops when it gets nowhere** — If the server doesn't take a change, the app reads everything once more, which mostly solves it. If not, it stops after a few requests instead of up to 200, and tries again later. A shared note with such a problem doesn't hold up your other notes.
-2. **A note that could never be sent** — A rare case where the server refused the same change again and again is solved.
-3. **Small fix** (browser) — A text that was changed on another device is in the open note before you type the next letter.
-4. **Choose what the icon opens** (browser) — Settings → Look → The icon opens: the small window as before, a tab, or the sidebar. A tab that is open already is used again, and a second click closes the sidebar. Alt+N follows the choice. What was called “beside the page” is now called sidebar everywhere.
-5. **Rename or remove a tag everywhere** — Choose the tag above the list, then menu → Edit tag. The new name goes into every note that has it, also where it is written as `#word`, and the name of another tag puts both together. Remove takes the tag away and keeps the word. Undo brings everything back for 5 seconds.
-6. **Reminders on the icon** (browser) — The button in the toolbar shows how many reminders are due, also while the notes are closed. Done on the phone, one goes away with the next sync.
-7. **Screen stays on in a checklist** (Android) — For the shop: Settings → Keep the screen on. It is off until you turn it on, because it uses more battery.
-8. **The chosen tag stays in sight** (Android) — With many tags, the one you chose is no longer out of sight when you come back from a note.
-9. **Small fix** (browser) — The X in the search field no longer touches the text.
+1. **Your own server, without a terminal** — Settings → Sync → My own server makes the key on your device and shows one line for Cloudflare. A button in the [guide](https://github.com/t0ma5/Notes#your-own-server) starts the server, you type its address, and it is connected. Nobody has to change code or own a domain any more. Existing pairing codes work as before.
+2. **It says what is missing** — While you set up a server, the window tells whether it can't be reached, has no admin yet, has another admin, or isn't a Notes server at all.
+3. **Pairing code on the phone** (Android) — Settings → Sync → Code shows it at any time, to copy it or save it in the password manager.
+4. **Widget without a title** (Android) — Show title, where you choose the note and the background, hides the title of the note. For a widget that is there already: long press → Reconfigure, turn it off, then choose the note again.
+
+Servers that run already don't need an update for this version.
 
 Install the app over the old one. For the extension, put the files into the same folder and press reload. Don't remove either of them: that deletes notes that are not synced.

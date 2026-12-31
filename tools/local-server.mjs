@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
-import { sha256, toHex } from '../extension/shared/crypto.js'
+import { adminSecret } from '../extension/shared/crypto.js'
 
 const root = join(import.meta.dirname, '..')
 
@@ -14,11 +14,11 @@ if (process.env.MINIFLARE_WORKERD_PATH && !existsSync(process.env.MINIFLARE_WORK
   throw new Error(`Not found: ${process.env.MINIFLARE_WORKERD_PATH}. See README.md, "Runtime check".`)
 }
 
-// admins: the keys of those who may sync and add others. folder: where it keeps its databases. port: 0 = any free one, a fixed one may belong to another project.
+// admins: the keys of those who may sync and add others, or the secret ADMINS as text. folder: where it keeps its databases. port: 0 = any free one, a fixed one may belong to another project.
 export async function startServer(admins, folder, port = 0) {
   const vaults = {}
-  for (const { vault, token } of admins) {
-    vaults[vault] = toHex(await sha256(new TextEncoder().encode(token)))
+  for (const keys of typeof admins === 'string' ? [] : admins) {
+    Object.assign(vaults, JSON.parse(await adminSecret(keys)))
   }
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: root,
@@ -30,7 +30,7 @@ export async function startServer(admins, folder, port = 0) {
     port,
     durableObjects: { VAULT: { className: 'Vault', useSQLite: true } },
     resourcePersistencePath: folder,
-    bindings: { ADMINS: JSON.stringify(vaults) }
+    bindings: { ADMINS: typeof admins === 'string' ? admins : JSON.stringify(vaults) }
   }))
   await runtime.ready
   return runtime
