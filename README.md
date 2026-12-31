@@ -121,16 +121,15 @@ account. The top bar then says Daily limit instead of Offline. The notes stay on
 ### Update your server
 
 The app and the extension are updated [from the releases](https://github.com/t0ma5/Notes/releases/latest), which has nothing to do with Cloudflare.
-The server doesn't update by itself, and seldom has to: the release notes say when it has changed. Then, in your copy of this
-repository on GitHub (the button made it, called `notes-server` or the name you gave it):
+The server doesn't update by itself, and seldom has to: the release notes say when it has changed. The button made a copy of this
+repository in your GitHub account, called `notes-server` or the name you gave it. There:
 
-1. Actions → **Update server** → Run workflow. If GitHub asks first whether workflows may run there, allow it.
-2. It puts the newest server into your copy, and Cloudflare deploys it by itself.
+**Once:** Cloudflare leaves the actions out of the copy, so add this one. In your copy: Add file → Create new file. Type the name
+`.github/workflows/update-server.yml`, paste [this text](https://raw.githubusercontent.com/t0ma5/Notes/main/.github/workflows/update-server.yml), and press Commit changes.
 
-If Update server is not there, your copy is older than it or came without it. Add it once: Add file → Create new file, with the name
-`.github/workflows/update-server.yml` and the content of [this file](.github/workflows/update-server.yml).
+**For each update:** Actions → **Update server** → Run workflow. It puts the newest server into your copy, and Cloudflare deploys it.
 
-By hand, without it: replace the folders `worker` and `extension/shared` in your copy with those from here (delete them, then Add file →
+Without the action: replace the folders `worker` and `extension/shared` in your copy with those from here (delete them, then Add file →
 Upload files), and commit to `main`. Leave the `wrangler.jsonc` in the main folder as it is: it has the name of your Worker.
 
 The notes on the server and `ADMINS` stay. Don't press the button again to update: that can start a second, empty server with another address.

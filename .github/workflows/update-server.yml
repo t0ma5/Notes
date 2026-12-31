@@ -1,5 +1,6 @@
 # For copies of this repository that the button "Deploy to Cloudflare" made: gets the newest server from t0ma5/Notes. The
-# commit makes Cloudflare deploy it. Only by hand: Actions → Update server → Run workflow.
+# commit makes Cloudflare deploy it. Only by hand: Actions → Update server → Run workflow. Cloudflare leaves this folder
+# out of the copy, so everyone adds this file once, see "Update your server" in README.md.
 name: Update server
 
 on:
