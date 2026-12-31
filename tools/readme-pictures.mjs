@@ -164,9 +164,9 @@ async function makePictures(screenshots) {
     const box = await setup.run("const { x, y, width, height } = $('#question').getBoundingClientRect(); return { x, y, width, height }")
     const windows = page(
       `<figure><img src="${image(await setup.picture(box))}" width="${box.width}"><figcaption>Browser</figcaption></figure><figure><img src="${image(shot('readme-setup'))}" width="${box.width}"><figcaption>Android</figcaption></figure>`,
-      'body { align-items: center; gap: 48px; height: 620px; } img { box-shadow: 0 18px 40px #0004; }'
+      'body { align-items: center; gap: 48px; height: 670px; } img { box-shadow: 0 18px 40px #0004; }'
     )
-    writeFileSync(join(target, 'server.png'), await (await browser.open(windows, 880, 620)).picture())
+    writeFileSync(join(target, 'server.png'), await (await browser.open(windows, 880, 670)).picture())
     writeFileSync(join(target, 'sync.png'), await (await browser.open(sync, 880, 540)).picture())
     writeFileSync(join(target, 'phone.png'), await (await browser.open(phones, 880, 570)).picture())
   } finally {

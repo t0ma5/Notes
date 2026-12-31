@@ -112,7 +112,7 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     val title = when {
         note == null -> context.getString(R.string.choose_note)
         // With nothing below it, a hidden title would leave nothing to see or to tap
-        settings.showsTitle(widget) || rows.isEmpty() -> note.text("title")
+        settings.showsTitle(widget) || rows.all { it.text.isBlank() } -> note.text("title")
         else -> ""
     }
     views.setTextViewText(R.id.widget_title, title)

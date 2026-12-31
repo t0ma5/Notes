@@ -380,7 +380,7 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
     checkServer(message.check, fromBase64Url(message.key)).then(answer)
     return true
   }
-  const work = message === 'sync' ? sync() : link(message.link)
+  const work = message === 'sync' ? sync() : message.link !== undefined ? link(message.link) : Promise.reject(new Error('Unknown message'))
   work.then(() => answer(true), () => answer(false))
   // The answer comes later
   return true

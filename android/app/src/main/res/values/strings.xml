@@ -107,8 +107,8 @@
     <string name="setup_address_wrong">This is not an address. It looks like notes.name.workers.dev.</string>
     <string name="setup_offline">The server can’t be reached. A new address can take a few minutes.</string>
     <string name="setup_no_admin">The server has no admin yet. Add the line above as its secret ADMINS.</string>
-    <string name="setup_other_admin">The server has another line in its secret ADMINS. Paste the one above there.</string>
-    <string name="setup_no_server">There is no Notes server at this address</string>
+    <string name="setup_other_admin">The server has another line in its secret ADMINS. If it already works on another device, use the pairing code from there. If not, paste the line above.</string>
+    <string name="setup_no_server">There is no Notes server at this address, or an old one</string>
     <string name="own_code_text">Keep it somewhere safe: without it no other device can join, and whoever has it can read all your notes. In the browser extension: menu, Settings, Sync.</string>
     <string name="connecting">Connecting…</string>
     <string name="scan">Scan</string>

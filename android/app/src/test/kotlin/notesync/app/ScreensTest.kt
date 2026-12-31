@@ -274,11 +274,11 @@ class ScreensTest {
         openSetting("Sync")
         rule.onNodeWithText("My own server").performClick()
         rule.onNodeWithText(sync.adminSecret()).assertIsDisplayed()
-        // For the README, see tools/readme-pictures.mjs
-        picture("readme-setup")
         rule.onNodeWithText("Copy line").performClick()
         val field = rule.onNode(hasSetTextAction())
         field.performTextInput("notes.example.workers.dev")
+        // For the README, see tools/readme-pictures.mjs
+        picture("readme-setup")
         rule.onNodeWithText("Connect").performScrollTo().performClick()
         val missing = "The server has no admin yet. Add the line above as its secret ADMINS."
         rule.waitUntil(5_000) { rule.onAllNodesWithText(missing).fetchSemanticsNodes().isNotEmpty() }
@@ -288,9 +288,11 @@ class ScreensTest {
         rule.onNodeWithText("Cancel").performScrollTo().performClick()
         rule.onNodeWithText("My own server").performClick()
         rule.onNodeWithText(secret).assertIsDisplayed()
+        rule.onNodeWithText(missing).assertDoesNotExist()
         server.ready = 200 to """{"people":true}"""
         rule.onNode(hasSetTextAction()).performTextInput("notes.example.workers.dev")
-        rule.onNodeWithText("Connect").performScrollTo().performClick()
+        // Not started by this box, as when the phone was turned meanwhile. It goes on to the code all the same.
+        assertEquals(null, rule.runOnUiThread { runBlocking { withTimeout(10_000) { sync.setUp("notes.example.workers.dev") } } })
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Copy code").fetchSemanticsNodes().isNotEmpty() }
         picture("setup-code")
         assertEquals("https://notes.example.workers.dev", readCode(PAIRING, sync.code!!)!!.server)

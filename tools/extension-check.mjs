@@ -166,10 +166,15 @@ async function checkSetup(page) {
       button('Copy line').click(); await wait(100)
       type($('.setup input:not([readonly])'), 'notes'); ${say('This is not an address. It looks like notes.name.workers.dev.')}
       type($('.setup input:not([readonly])'), 'http://localhost:9'); ${say('The server can’t be reached. A new address can take a few minutes.')}
-      type($('.setup input:not([readonly])'), 'http://localhost:${port}'); ${say('The server has another line in its secret ADMINS. Paste the one above there.')}
+      type($('.setup input:not([readonly])'), 'http://localhost:${port}'); ${say('The server has another line in its secret ADMINS. If it already works on another device, use the pairing code from there. If not, paste the line above.')}
       type($('.setup input:not([readonly])'), '${own.address}'); ${say('The server has no admin yet. Add the line above as its secret ADMINS.')}
       return copied`)
     await page.picture('setup')
+  // Files of a newer version, and not loaded again yet
+  assert.match(await page.run(`const real = window.fetch; window.fetch = async () => new Response('{"version":"999.0.0"}')
+    button('Connect').click(); await until(() => $('#question .error').textContent.startsWith('The extension was updated')); window.fetch = real
+    return $('#question .error').textContent`), /reload/)
+  assert.equal(await page.run("return chrome.runtime.sendMessage({ somethingNew: 1 })"), false)
     await own.setAdmins(secret)
     // Closed meanwhile, it still has the same line
     assert.equal(await page.run("button('Cancel').click(); await wait(100); await setting('Sync'); button('My own server').click(); await until(() => $('.setup')); return $('.setup input[readonly]').value"), secret)

@@ -128,7 +128,7 @@ export async function handleRequest(request, env, store) {
   }
   const token = request.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
   if (!token) {
-    return answer(401)
+    return answer(401, { error: 'no token' })
   }
   const isAdmin = admins.has(vault)
   const expected = isAdmin ? admins.get(vault) : await store.find(vault)

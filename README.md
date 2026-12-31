@@ -107,7 +107,7 @@ extension, because the phone can scan the code from there. The app has the same 
    Cloudflare open the Worker → Settings → Variables and Secrets → Add → type Secret, name `ADMINS`.
 3. Cloudflare shows the address of the Worker, such as `notes-server.name.workers.dev`. Type it into the window and press
    Connect. If something is missing, the window says what.
-4. Save the pairing code it shows then. Your other devices join with it: Add phone in the extension, or Code in the app.
+4. Save the pairing code it shows then. Your other devices join with it: Add phone in the extension, or Code → Copy code in the app.
 
 Whoever has the pairing code can read the notes, and without it a new device can't join. Nobody can recover it for you.
 
@@ -127,6 +127,7 @@ This needs Node, and a domain that is already at Cloudflare.
    server who that is. Both are in `.tools/`, which is not in git.
 2. In `worker/`: `npx wrangler deploy --domain <address without https://> --secrets-file ../.tools/secrets.json`.
    The address is not in `wrangler.jsonc`, because this repository is public. This server has no `workers.dev` address.
+   Not in the main folder: from there it starts a second server, with a public `workers.dev` address.
 3. In the extension: menu → Settings → Sync, paste the code. Then Add phone, and scan it with the app.
 
 ## Other people

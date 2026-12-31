@@ -92,8 +92,9 @@ export function readAddress(text) {
   try {
     const { protocol, hostname, origin, username } = new URL(/^[a-z]+:\/\//i.test(typed) ? typed : `https://${typed}`)
     // Without https only on this device itself, for testing
+    const isName = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(hostname)
     const isSafe = hostname === 'localhost' ? /^https?:$/.test(protocol) : protocol === 'https:' && hostname.includes('.')
-    return isSafe && !username ? origin : null
+    return isSafe && isName && !username ? origin : null
   } catch {
     return null
   }

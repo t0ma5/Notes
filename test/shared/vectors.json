@@ -131,6 +131,7 @@
     ["notes.example.com", "https://notes.example.com"], [" https://Notes.Example.com/v1/x?y ", "https://notes.example.com"],
     ["notes.name.workers.dev:443", "https://notes.name.workers.dev"], ["https://a.fi:8443/", "https://a.fi:8443"],
     ["http://localhost:8787", "http://localhost:8787"], ["https://muistio.äiti.fi", "https://muistio.xn--iti-pla.fi"],
+    ["my_notes.example.com", null], ["example.com.", null], ["a..b", null],
     ["http://notes.example.com", null], ["ftp://localhost", null], ["me@example.com", null], ["https://a:b@example.com", null],
     ["notes", null], ["", null], ["my notes.fi", null], ["https://a.fi:99999", null], ["https://", null]
   ],

@@ -89,7 +89,8 @@ fun interface Transport {
     suspend fun send(pairing: Pairing, keys: Keys, body: String): String
 
     // Asks something that changes nothing, and that only the admin gets a yes for
-    suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer = ImageAnswer(404)
+    // withToken: false = only to see whether it is one of our servers
+    suspend fun check(pairing: Pairing, keys: Keys, withToken: Boolean): ImageAnswer = ImageAnswer(404)
 
     // PUT or GET of the file of an image. share: the keys of the shared note it is in, or null.
     suspend fun image(pairing: Pairing, keys: Keys, method: String, id: String, share: Keys?, bytes: ByteArray? = null): ImageAnswer = ImageAnswer(404)
@@ -107,7 +108,7 @@ private fun InputStream.readUpTo(max: Int): ByteArray {
 }
 
 object Http : Transport {
-    private suspend fun request(pairing: Pairing, keys: Keys, path: String, method: String, headers: Map<String, String>, body: ByteArray?): ImageAnswer =
+    private suspend fun request(pairing: Pairing, keys: Keys, path: String, method: String, headers: Map<String, String>, body: ByteArray?, isCheck: Boolean = false, withToken: Boolean = true): ImageAnswer =
         withContext(Dispatchers.IO) {
             val connection = URL("${pairing.server}/v1/${keys.vault}/$path").openConnection() as HttpURLConnection
             try {
@@ -116,7 +117,9 @@ object Http : Transport {
                 connection.readTimeout = TIMEOUT
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
-                connection.setRequestProperty("Authorization", "Bearer ${keys.token}")
+                if (withToken) {
+                    connection.setRequestProperty("Authorization", "Bearer ${keys.token}")
+                }
                 headers.forEach(connection::setRequestProperty)
                 if (body != null) {
                     connection.doOutput = true
@@ -125,7 +128,7 @@ object Http : Transport {
                 val status = connection.responseCode
                 // What is wrong is told in a few words. Something else may answer with a whole page.
                 val stream = if (status == 200) connection.inputStream else connection.errorStream
-                ImageAnswer(status, stream?.use { if (status == 200) it.readBytes() else it.readUpTo(MAX_ERROR_BYTES) })
+                ImageAnswer(status, stream?.use { if (status == 200 && !isCheck) it.readBytes() else it.readUpTo(MAX_ERROR_BYTES) })
             } finally {
                 connection.disconnect()
             }
@@ -140,8 +143,10 @@ object Http : Transport {
         }
     }
 
-    override suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer =
-        request(pairing, keys, "sync", "POST", mapOf("Content-Type" to "application/json"), """{"people":{"add":[],"remove":[]}}""".toByteArray())
+    override suspend fun check(pairing: Pairing, keys: Keys, withToken: Boolean): ImageAnswer {
+        val body = """{"people":{"add":[],"remove":[]}}""".toByteArray()
+        return request(pairing, keys, "sync", "POST", mapOf("Content-Type" to "application/json"), body, isCheck = true, withToken = withToken)
+    }
 
     override suspend fun image(pairing: Pairing, keys: Keys, method: String, id: String, share: Keys?, bytes: ByteArray?): ImageAnswer {
         val headers = if (share == null) emptyMap() else mapOf("Share" to "${share.vault}.${share.token}")
@@ -249,32 +254,76 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
 
     fun adminSecret(): String = Keys(setupKey()).adminSecret
 
+    // Whether setUp() is on its way, and what it found missing last. Here, so that both stay when the phone is turned.
+    var isSettingUp by mutableStateOf(false)
+        private set
+    var missing by mutableStateOf<Missing?>(null)
+        private set
+    private var setupRun = 0
+
     // Connects when the server at that address is ready. Returns what is missing, or null.
     suspend fun setUp(address: String): Missing? {
-        val server = readAddress(address) ?: return Missing.ADDRESS
-        val pairing = Pairing(server, setupKey())
-        val answer = try {
-            transport.check(pairing, Keys(pairing.vaultKey))
-        } catch (_: IOException) {
-            return Missing.OFFLINE
+        val run = ++setupRun
+        isSettingUp = true
+        missing = null
+        val server = readAddress(address)
+        val pairing = server?.let { Pairing(it, setupKey()) }
+        var found = if (pairing == null) Missing.ADDRESS else findMissing(pairing)
+        // Cancelled meanwhile
+        if (run != setupRun) {
+            return found
         }
-        val body = try {
-            answer.bytes?.decodeToString()?.let(Json::parseToJsonElement) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-        fun said(name: String) = (body?.get(name) as? JsonPrimitive)?.contentOrNull
-        if (answer.status != 200 || said("people") != "true") {
-            return when {
-                said("error") == "no admin" -> Missing.NO_ADMIN
-                said("error") == "unknown" -> Missing.OTHER_ADMIN
-                answer.status == 429 || answer.status >= 500 -> Missing.OFFLINE
-                else -> Missing.NO_SERVER
+        if (found == null) {
+            if (connect(makeCode(PAIRING, pairing!!.server, pairing.vaultKey))) {
+                store.setupKey = null
+            } else {
+                found = Missing.ADDRESS
             }
         }
-        connect(makeCode(PAIRING, server, pairing.vaultKey))
-        store.setupKey = null
-        return null
+        if (run == setupRun) {
+            missing = found
+            isSettingUp = false
+        }
+        return found
+    }
+
+    // Also forgets what was missing. Once it is connected it stays so.
+    fun cancelSetUp() {
+        setupRun++
+        isSettingUp = false
+        missing = null
+    }
+
+    private suspend fun findMissing(pairing: Pairing): Missing? {
+        val keys = Keys(pairing.vaultKey)
+        var answer = ImageAnswer(0)
+        var body: JsonObject? = null
+        fun said(name: String) = (body?.get(name) as? JsonPrimitive)?.contentOrNull
+        // Without the token first: a typing mistake must not give it to a stranger's server
+        for (withToken in listOf(false, true)) {
+            answer = try {
+                transport.check(pairing, keys, withToken)
+            } catch (_: IOException) {
+                return Missing.OFFLINE
+            }
+            body = try {
+                answer.bytes?.decodeToString()?.let(Json::parseToJsonElement) as? JsonObject
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (withToken && answer.status == 200 && said("people") == "true") {
+                return null
+            }
+            if (said("error") != "no token") {
+                break
+            }
+        }
+        return when {
+            said("error") == "no admin" -> Missing.NO_ADMIN
+            said("error") == "unknown" -> Missing.OTHER_ADMIN
+            answer.status == 429 || answer.status >= 500 -> Missing.OFFLINE
+            else -> Missing.NO_SERVER
+        }
     }
 
     // What backups are encrypted with, or null without a pairing code

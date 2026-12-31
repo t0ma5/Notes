@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,14 +108,20 @@ fun SyncBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose: () -
     }
     when {
         // It is linked before the first sync is through, and this box stays until then
-        isSettingUp -> SetupBox(sync, scope, messages, { isSettingUp = false }) {
+        isSettingUp -> SetupBox(
+            sync, scope, messages,
+            {
+                sync.cancelSetUp()
+                isSettingUp = false
+            },
+        ) {
             isSettingUp = false
             showsCode = true
         }
         !sync.isLinked || code == null -> ConnectBox(sync, scope, messages, { isSettingUp = true }, onClose)
         showsCode -> GiveCodeBox(
             stringResource(R.string.pairing_code), stringResource(R.string.own_code_text), code, messages,
-            Action(stringResource(R.string.save_code), strong = true, onClick = saveCode).takeIf { hasPasswordManager }, onClose,
+            listOfNotNull(Action(stringResource(R.string.save_code), strong = true, onClick = saveCode).takeIf { hasPasswordManager }), onClose,
         )
         askDisconnect -> Question(
             stringResource(R.string.disconnect_question), stringResource(R.string.disconnect_text), stringResource(R.string.disconnect), onClose,
@@ -173,22 +180,18 @@ private fun SetupBox(sync: Sync, scope: CoroutineScope, messages: Messages, onCl
     val colors = MaterialTheme.colorScheme
     val secret = remember { sync.adminSecret() }
     var address by rememberSaveable { mutableStateOf("") }
-    var problem by remember { mutableStateOf<Int?>(null) }
-    var isBusy by remember { mutableStateOf(false) }
+    val isBusy = sync.isSettingUp
     val connect = {
-        if (!isBusy) {
-            isBusy = true
-            problem = null
-            scope.launch {
-                val missing = sync.setUp(address)
-                isBusy = false
-                if (missing != null) {
-                    problem = textOf(missing)
-                } else {
-                    messages.show(resources.getString(sync.status.problem?.let(::textOf) ?: R.string.connected))
-                    onDone()
-                }
-            }
+        if (!sync.isSettingUp) {
+            scope.launch { sync.setUp(address) }
+        }
+    }
+    // Not where it was started: the phone can be turned meanwhile, and then this is another box
+    val isDone = sync.isLinked && !isBusy
+    LaunchedEffect(isDone) {
+        if (isDone) {
+            messages.show(resources.getString(sync.status.problem?.let(::textOf) ?: R.string.connected))
+            onDone()
         }
     }
     ActionBox(
@@ -218,7 +221,7 @@ private fun SetupBox(sync: Sync, scope: CoroutineScope, messages: Messages, onCl
         LineField(
             address, { address = it }, stringResource(R.string.setup_address),
             KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), KeyboardActions { connect() },
-            problem = problem?.let { stringResource(it) },
+            problem = sync.missing?.let { stringResource(textOf(it)) },
         )
     }
 }
@@ -375,15 +378,16 @@ fun ShareBox(
     }
 }
 
+// last: instead of sending it to somebody, for one's own code
 @Composable
-private fun GiveCodeBox(title: String, text: String, code: String, messages: Messages, save: Action? = null, onClose: () -> Unit) {
+private fun GiveCodeBox(title: String, text: String, code: String, messages: Messages, last: List<Action>? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     ActionBox(
         title, text, onClose,
-        listOfNotNull(
+        listOf(
             Action(stringResource(R.string.close), onClick = onClose),
             Action(stringResource(R.string.copy_code)) {
                 scope.launch {
@@ -394,11 +398,12 @@ private fun GiveCodeBox(title: String, text: String, code: String, messages: Mes
                     messages.show(resources.getString(R.string.copied))
                 }
             },
-            save ?: Action(stringResource(R.string.send_code), strong = true) {
+        ) + (last ?: listOf(
+            Action(stringResource(R.string.send_code), strong = true) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code)
                 context.startActivity(Intent.createChooser(send, null))
             },
-        ),
+        )),
     )
 }
 

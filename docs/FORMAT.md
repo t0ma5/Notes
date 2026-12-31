@@ -137,7 +137,8 @@ The server knows the admin from its secret `ADMINS`, `{"<vault>": "<SHA-256 of t
 
 With empty lists this changes nothing, so a device asks it to find out whether a new server is ready for it (`extension/shared/check.js`).
 Errors that the admin can solve have a body: `{"error": "no admin"}` with status 503 when `ADMINS` is missing or can't be read, and
-`{"error": "unknown"}` with 404 or 401 when the vault or the token isn't one the server knows.
+`{"error": "unknown"}` with 404 or 401 when the vault or the token isn't one the server knows. Without a token the answer is 401 with
+`{"error": "no token"}`: a device asks like that first, so a mistyped address doesn't get the token.
 
 Whoever is added can sync at once, whoever is removed is refused within a minute. Their records stay on the server. The
 admin's devices keep a record of kind `person` for each: `name`, `key` (base64url) and `created`. Backups leave those out.

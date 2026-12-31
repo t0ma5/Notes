@@ -99,6 +99,10 @@ test('what a new server still needs is told', async () => {
     server.env = { ADMINS }
     assert.equal(await check(vaultKey), 'no admin')
   }
+  // A stranger's server never gets the token
+  const seen = []
+  assert.equal(await check(vaultKey, async (url, { headers }) => { seen.push(headers); return new Response('{"people":true}') }), 'other')
+  assert.deepEqual(seen, [{}])
   assert.equal(await check(vaultKey, async () => { throw new TypeError('Failed to fetch') }), 'offline')
   assert.equal(await check(vaultKey, async () => new Response('error code: 1027', { status: 429 })), 'offline')
   assert.equal(await check(vaultKey, async () => new Response('<h1>Hello</h1>')), 'other')

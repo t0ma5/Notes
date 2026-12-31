@@ -78,8 +78,13 @@ class FakeServer : Transport {
     // To the question whether it is ready for its admin
     var ready = 200 to """{"people":true}"""
 
-    override suspend fun check(pairing: Pairing, keys: Keys): ImageAnswer {
+    var tokens = 0
+    var beforeReady: () -> Unit = {}
+
+    override suspend fun check(pairing: Pairing, keys: Keys, withToken: Boolean): ImageAnswer {
         failure?.let { throw it }
+        if (withToken) tokens++ else if ("people" in ready.second || "unknown" in ready.second) return ImageAnswer(401, """{"error":"no token"}""".toByteArray())
+        beforeReady()
         return ImageAnswer(ready.first, ready.second.toByteArray())
     }
 
@@ -274,7 +279,11 @@ class SyncTest {
             (522 to "") to Missing.OFFLINE,
         )) {
             server.ready = answer
+            server.tokens = 0
             assertEquals(answer.toString(), missing, phone.sync.setUp("notes.example.com"))
+            assertEquals(missing to false, phone.sync.missing to phone.sync.isSettingUp)
+            // Only a server of ours gets the token
+            assertEquals(if (missing == Missing.OTHER_ADMIN) 1 else 0, server.tokens)
         }
         server.failure = IOException("no server")
         assertEquals(Missing.OFFLINE, phone.sync.setUp("notes.example.com"))
@@ -284,7 +293,12 @@ class SyncTest {
         server.failure = null
         server.ready = 200 to """{"people":true}"""
         phone.addText("From before")
+        server.beforeReady = { phone.sync.cancelSetUp() }
+        phone.sync.setUp("notes.example.com")
+        assertEquals(false to secret, phone.sync.isLinked to phone.sync.adminSecret())
+        server.beforeReady = {}
         assertNull(phone.sync.setUp(" Notes.example.com/ "))
+        assertFalse(phone.sync.isSettingUp)
         val pairing = readCode(PAIRING, phone.sync.code!!)!!
         assertEquals("https://notes.example.com" to secret, pairing.server to Keys(pairing.vaultKey).adminSecret)
         assertNull(phone.link.setupKey)

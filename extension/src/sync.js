@@ -100,15 +100,15 @@ function showConnect() {
     return
   }
   const field = h('input', { type: 'text', className: 'mono', autocomplete: 'off', spellcheck: false, placeholder: 'TN1.…' })
-  const { line, tell, connect } = connecting()
+  const { line, tell, connect, save, isOpen } = connecting()
   const close = showBox(h('form', {
     onsubmit: async event => {
       event.preventDefault()
       const code = await readCode(PAIRING, field.value)
       if (!code) {
         tell('This code is not complete.', true)
-      } else if (await connect(code.server, () => tellBackground({ link: field.value.trim() }))) {
-        close()
+      } else if (await connect(code.server, () => save(field.value.trim()))) {
+        isOpen() && close()
         await read()
         showMessage(status?.problem ? describe() : 'Connected')
       }
@@ -138,6 +138,14 @@ function connecting() {
   return {
     line,
     tell,
+    // False once the box was closed, or shows something else
+    isOpen: () => line.isConnected && line.closest('dialog').open,
+    // Resolves to whether this browser is connected with that code now
+    async save(code) {
+      const isSaved = await tellBackground({ link: code })
+      isSaved || tell('That didn’t work. Try again.', true)
+      return isSaved === true
+    },
     // Gets the permission for the server first. Resolves to whether work() was done and didn't give false.
     async connect(server, work) {
       if (isBusy) {
@@ -146,6 +154,11 @@ function connecting() {
       isBusy = true
       tell('If the browser asks for permission, allow it.')
       try {
+        // After an update the page is new at once, the permissions and the background script only after a reload
+        const { version } = await (await fetch(chrome.runtime.getURL('manifest.json'))).json()
+        if (version !== chrome.runtime.getManifest().version) {
+          throw new Error('Not reloaded')
+        }
         if (!await chrome.permissions.request({ origins: [`${server}/*`] })) {
           tell('Without this permission the server can’t be reached.', true)
           return false
@@ -153,7 +166,6 @@ function connecting() {
         tell('Connecting…')
         return await work() !== false
       } catch {
-        // After an update the page is new at once, the permissions and the background script only after a reload
         tell('The extension was updated. Press its reload button in brave://extensions, then try again.', true)
         return false
       } finally {
@@ -167,8 +179,8 @@ function connecting() {
 const MISSING = {
   offline: 'The server can’t be reached. A new address can take a few minutes.',
   'no admin': 'The server has no admin yet. Add the line above as its secret ADMINS.',
-  unknown: 'The server has another line in its secret ADMINS. Paste the one above there.',
-  other: 'There is no Notes server at this address.'
+  unknown: 'The server has another line in its secret ADMINS. If it already works on another device, use the pairing code from there. If not, paste the line above.',
+  other: 'There is no Notes server at this address, or an old one.'
 }
 
 // A new server and a new key. The key is made here, and the server only gets a line that tells who its admin is.
@@ -182,7 +194,7 @@ async function showSetup() {
   const secret = await adminSecret(await deriveKeys(fromBase64Url(key)))
   const shown = h('input', { type: 'text', className: 'mono', readOnly: true, value: secret, onfocus: event => event.target.select() })
   const field = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'notes.name.workers.dev' })
-  const { line, tell, connect } = connecting()
+  const { line, tell, connect, save, isOpen } = connecting()
   const close = showBox(h('form', {
     className: 'setup',
     onsubmit: async event => {
@@ -195,18 +207,27 @@ async function showSetup() {
       const code = await makeCode(PAIRING, server, fromBase64Url(key))
       const isConnected = await connect(server, async () => {
         const found = await tellBackground({ check: server, key })
+        if (found === 'other') {
+          // A typing mistake, most likely
+          await chrome.permissions.remove({ origins: [`${server}/*`] })
+        }
         if (found !== 'ok') {
           tell(MISSING[found], true)
           return false
         }
-        return tellBackground({ link: code })
+        // Cancelled meanwhile
+        return isOpen() && save(code)
       })
       if (!isConnected) {
         return
       }
       await setMeta('setup', undefined)
-      close()
+      const wasOpen = isOpen()
+      wasOpen && close()
       await read()
+      if (!wasOpen) {
+        return
+      }
       await showCode('Connected', 'This is your pairing code. Keep it somewhere safe: without it no other device can join, and whoever has it can read all your notes. In the Android app: menu, Settings, Sync, Scan.', code)
       if (status?.problem) {
         showMessage(describe())
