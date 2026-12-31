@@ -66,6 +66,7 @@ import notesync.app.saveToDownloads
 
 private const val IN_NOTE = 1080
 private const val LARGE = 2000
+private const val IN_TILE = 640
 private const val MAX_ZOOM = 6f
 
 // Whether the clipboard holds an image. What it is gets read only when it is pasted.
@@ -135,6 +136,17 @@ private fun rememberPicture(notes: Notes, id: String, side: Int): ImageBitmap? {
         }
     }
     return picture
+}
+
+// It fills the place, and the rest is cut off
+@Composable
+fun SmallImage(notes: Notes, image: Record, modifier: Modifier = Modifier) {
+    val picture = rememberPicture(notes, image.id, IN_TILE)
+    Box(modifier) {
+        if (picture != null) {
+            Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
 }
 
 @Composable

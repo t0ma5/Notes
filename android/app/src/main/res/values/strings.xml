@@ -106,10 +106,12 @@
     <string name="setup_address">3. Address, such as notes.name.workers.dev</string>
     <string name="setup_address_wrong">This is not an address. It looks like notes.name.workers.dev.</string>
     <string name="setup_offline">The server can’t be reached. A new address can take a few minutes.</string>
+    <string name="setup_used_up">This server has used up its free requests for today. Try again after midnight UTC.</string>
     <string name="setup_no_admin">The server has no admin yet. Add the line above as its secret ADMINS.</string>
     <string name="setup_other_admin">The server has another line in its secret ADMINS. If it already works on another device, use the pairing code from there. If not, paste the line above.</string>
     <string name="setup_no_server">There is no Notes server at this address, or an old one</string>
-    <string name="own_code_text">Keep it somewhere safe: without it no other device can join, and whoever has it can read all your notes. In the browser extension: menu, Settings, Sync.</string>
+    <string name="own_code_text">Keep it somewhere safe: without it no other device can join, and whoever has it can read all your notes. On another phone: menu, Settings, Sync, Scan. In the browser extension: menu, Settings, Sync, and paste it.</string>
+    <string name="qr_code">QR code</string>
     <string name="connecting">Connecting…</string>
     <string name="scan">Scan</string>
     <string name="connect">Connect</string>
@@ -132,11 +134,13 @@
     <string name="synced_at">Synced %1$s.</string>
     <string name="last_synced">Last synced %1$s.</string>
     <string name="sync_offline">The server can’t be reached. Changes wait here.</string>
+    <string name="sync_used_up">The server has used up its free requests for today. Changes wait here, and it goes on after midnight UTC.</string>
     <string name="sync_refused">The server refused this code.</string>
     <string name="sync_unreadable">Some notes on the server can’t be read with this code.</string>
     <string name="sync_too_long">A note is too long to sync (about 1 MB is the most). Everything else is synced.</string>
     <string name="share_refused">The server refused a shared note. Everything else is synced.</string>
     <string name="offline">Offline</string>
+    <string name="daily_limit">Daily limit</string>
     <string name="not_synced">Not synced</string>
 
     <string name="share">Share</string>
@@ -145,11 +149,12 @@
     <string name="set_up">Set up</string>
     <string name="share_question">Share this note?</string>
     <string name="share_text">Whoever gets the code can read and change this note, but no other. Pin, tags and bin stay your own. They also need the app or the extension, with a pairing code of their own.</string>
-    <string name="share_code_text">Send the code to the other person. They choose “Add shared note” in the menu and paste it.</string>
+    <string name="share_code_text">Send the code to the other person. They choose “Add shared note” in the menu, and scan or paste it.</string>
     <string name="copy_code">Copy code</string>
     <string name="send_code">Send</string>
     <string name="nothing_to_share">There is nothing to share yet</string>
     <string name="share_no_server">Not shared: the server can’t be reached</string>
+    <string name="share_used_up">Not shared: the server has used up its free requests for today</string>
     <string name="share_code_refused">Not shared: the server refused this code</string>
     <string name="share_changed_elsewhere">This note was deleted or shared on another device</string>
     <string name="add_shared">Add shared note</string>
@@ -171,12 +176,17 @@
     <string name="remove">Remove</string>
     <string name="remove_question">Remove %1$s?</string>
     <string name="remove_text">They can no longer sync, also not shared notes. Their notes stay on their devices.</string>
-    <string name="person_code_text">For %1$s only: whoever has this code can read all their notes. They paste it in menu, Settings, Sync.</string>
+    <string name="person_code_text">For %1$s only: whoever has this code can read all their notes. They scan or paste it in menu, Settings, Sync.</string>
     <string name="people_failed">The server can’t be reached. Nothing was changed.</string>
 
     <string name="widget_name">Note</string>
     <string name="widget_description">A note or a list on your home screen</string>
     <string name="choose_note">Choose a note</string>
+    <string name="choose_other">Or choose another note</string>
+    <string name="text_size">Text size</string>
+    <string name="size_small">Small</string>
+    <string name="size_normal">Normal</string>
+    <string name="size_large">Large</string>
     <string name="background">Background</string>
     <string name="show_title">Show title</string>
     <string name="look_clear">Clear</string>
@@ -294,6 +304,8 @@
     <string name="look">Look</string>
     <string name="screen_on">Keep the screen on</string>
     <string name="screen_on_note">While a checklist is open, for example in the shop. Uses more battery.</string>
+    <string name="tiles">Tiles</string>
+    <string name="tiles_note">Two columns, with the first lines of each note. Pinned notes keep the whole width.</string>
     <string name="quick_settings">Quick settings</string>
     <string name="tile">Button for a new note</string>
     <string name="tile_note">Where you turn on Wi-Fi or the flashlight. It works from any app.</string>

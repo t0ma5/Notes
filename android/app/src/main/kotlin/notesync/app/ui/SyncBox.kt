@@ -66,12 +66,14 @@ import notesync.app.data.readCode
 fun stateOf(sync: Sync): String? = when {
     !sync.isLinked || sync.status.problem == null -> null
     sync.status.problem == Problem.OFFLINE -> stringResource(R.string.offline)
+    sync.status.problem == Problem.USED_UP -> stringResource(R.string.daily_limit)
     else -> stringResource(R.string.not_synced)
 }
 
 @StringRes
 fun textOf(problem: Problem): Int = when (problem) {
     Problem.OFFLINE -> R.string.sync_offline
+    Problem.USED_UP -> R.string.sync_used_up
     Problem.REFUSED -> R.string.sync_refused
     Problem.UNREADABLE -> R.string.sync_unreadable
     Problem.TOO_LONG -> R.string.sync_too_long
@@ -166,6 +168,7 @@ private const val GUIDE = "$PROJECT#your-own-server"
 private fun textOf(missing: Missing): Int = when (missing) {
     Missing.ADDRESS -> R.string.setup_address_wrong
     Missing.OFFLINE -> R.string.setup_offline
+    Missing.USED_UP -> R.string.setup_used_up
     Missing.NO_ADMIN -> R.string.setup_no_admin
     Missing.OTHER_ADMIN -> R.string.setup_other_admin
     Missing.NO_SERVER -> R.string.setup_no_server
@@ -235,7 +238,7 @@ fun AddSharedBox(sync: Sync, scope: CoroutineScope, messages: Messages, onClose:
             Joined.PAIRING_CODE -> R.string.code_is_pairing
             Joined.OTHER_SERVER -> R.string.other_server
             Joined.NOT_YET -> {
-                messages.show(resources.getString(if (sync.status.problem == Problem.OFFLINE) R.string.sync_offline else R.string.shared_not_yet))
+                messages.show(resources.getString(sync.status.problem?.takeIf { it == Problem.OFFLINE || it == Problem.USED_UP }?.let(::textOf) ?: R.string.shared_not_yet))
                 null
             }
             Joined.ADDED -> {
@@ -337,6 +340,7 @@ fun ShareBox(
     val box = rememberCoroutineScope()
     val stillLoading = stringResource(R.string.images_loading)
     val noServer = stringResource(R.string.share_no_server)
+    val usedUp = stringResource(R.string.share_used_up)
     val codeRefused = stringResource(R.string.share_code_refused)
     val changedElsewhere = stringResource(R.string.share_changed_elsewhere)
     var isBusy by remember { mutableStateOf(false) }
@@ -349,6 +353,7 @@ fun ShareBox(
                 val isHere = { notes.get(noteId)?.number("trashed") == 0L && !notes.isShared(noteId) }
                 val problem = when {
                     sync.status.problem == Problem.OFFLINE -> noServer
+                    sync.status.problem == Problem.USED_UP -> usedUp
                     sync.status.problem == Problem.REFUSED -> codeRefused
                     !isHere() -> changedElsewhere
                     else -> null
@@ -404,7 +409,11 @@ private fun GiveCodeBox(title: String, text: String, code: String, messages: Mes
                 context.startActivity(Intent.createChooser(send, null))
             },
         )),
-    )
+    ) {
+        if (code.isNotEmpty()) {
+            QrCode(code)
+        }
+    }
 }
 
 // The admin's list of who may sync

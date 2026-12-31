@@ -58,6 +58,9 @@ import notesync.app.data.doneLike
 import notesync.app.data.hasWords
 import notesync.app.data.importMarkdown
 import notesync.app.data.isNewer
+import notesync.app.data.ShortRow
+import notesync.app.data.firstLines
+import notesync.app.data.isUsedUp
 import notesync.app.data.linesWith
 import notesync.app.data.marksIn
 import notesync.app.data.mergeRecords
@@ -77,6 +80,7 @@ import notesync.app.data.setTask
 import notesync.app.data.tagsIn
 import notesync.app.data.versionIn
 import notesync.app.data.with
+import notesync.app.ui.qrCodeOf
 import notesync.app.ui.readQrCode
 import notesync.app.ui.savedAs
 import org.junit.Assert.assertEquals
@@ -157,6 +161,13 @@ class DataTest {
         }
         for ((lines, typed, shown) in vectors.getValue("lines").jsonArray.map { it.jsonArray }) {
             assertEquals(strings(shown), linesWith(strings(lines), searchWords(typed.jsonPrimitive.content)))
+        }
+        for ((type, title, body, rows, shown) in vectors.getValue("firstLines").jsonArray.map { it.jsonArray }) {
+            val short = rows.jsonArray.map { row -> row.jsonArray.let { (text, done, count) -> ShortRow(text.jsonPrimitive.content, done.jsonPrimitive.boolean, count.jsonPrimitive.long) } }
+            assertEquals(strings(shown), firstLines(type.jsonPrimitive.content, title.jsonPrimitive.content, body.jsonPrimitive.content, short))
+        }
+        for ((status, text, expected) in vectors.getValue("usedUp").jsonArray.map { it.jsonArray }) {
+            assertEquals(text.toString(), expected.jsonPrimitive.boolean, isUsedUp(status.jsonPrimitive.int, text.jsonPrimitive.content))
         }
         for ((done, open, typed, expected) in vectors.getValue("doneLike").jsonArray.map { it.jsonArray }) {
             assertEquals(typed.toString(), strings(expected), doneLike(strings(done), strings(open), typed.jsonPrimitive.content).map(strings(done)::get))
@@ -565,6 +576,15 @@ class DataTest {
         val stamp = notes.get(alone)!!.f.getValue("tags").stamp
         notes.renameTag("alone", "other")
         assertEquals("#other" to stamp, notes.get(alone)!!.run { text("body") to f.getValue("tags").stamp })
+    }
+
+    @Test
+    fun `another phone reads the code that this one shows`() {
+        val code = makeCode("https://a-rather-long-name-of-a-server.example.workers.dev")
+        val qr = qrCodeOf(code)
+        val side = qr.width * 5
+        val picture = ByteArray(side * side) { i -> if (qr[i % side / 5, i / side / 5]) 0 else 255.toByte() }
+        assertEquals(code, readQrCode(picture, side, side, side))
     }
 
     @Test

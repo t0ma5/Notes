@@ -355,7 +355,7 @@ fun rowsIn(text: String, isNote: Boolean = false): List<Pair<String, Boolean>> {
 }
 
 // A line across the page, the start or end of code, or an empty row
-private val ONLY_MARKS = Regex("""-{3,}|\*{3,}|_{3,}|```.*|[-*+](?:\s+\[[ xX]\])?""")
+internal val ONLY_MARKS = Regex("""-{3,}|\*{3,}|_{3,}|```.*|[-*+](?:\s+\[[ xX]\])?""")
 private val HEADING_MARK = Regex("""^#{1,6}\s+""")
 private val LINE_END = Regex("""\r\n|[\r\n\u0085\u2028\u2029]""")
 private val ROW = Regex("""^(?:(?:[-*+•]|\d{1,3}[.)])\s+)?(?:\[([ xX])\]\s+)?(.*)$""")

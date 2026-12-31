@@ -146,6 +146,9 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Sync now").assertIsDisplayed()
         rule.onNodeWithText("Offline").assertDoesNotExist()
         picture("readme-list")
+        rule.runOnIdle { app.tiles = true }
+        picture("readme-tiles")
+        rule.runOnIdle { app.tiles = false }
         rule.onNodeWithText("Shopping").performClick()
         rule.onNodeWithText("Done (2)").assertIsDisplayed()
         picture("readme-checklist")
@@ -468,6 +471,13 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("1 image").assertIsDisplayed()
         picture("image-list")
+        rule.runOnIdle { app.tiles = true }
+        repeat(20) {
+            Thread.sleep(50)
+            rule.waitForIdle()
+        }
+        picture("image-tile")
+        rule.runOnIdle { app.tiles = false }
         rule.onNodeWithText("Image").performClick()
         rule.waitUntil(10_000) { rule.onAllNodes(picture).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(picture).performClick()
@@ -1066,6 +1076,47 @@ class ScreensTest {
         rule.waitUntil { rows().size == 3 }
         rule.onNodeWithText("Undo").performClick()
         rule.waitUntil { rows().size == 4 }
+    }
+
+    @Test
+    fun `tiles in two columns, moved to any place`() {
+        fill()
+        openSetting("Tiles")
+        picture("tiles-setting")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Train at 9:05, see timetable", substring = true).assertIsDisplayed()
+        picture("tiles")
+        fun placeOf(name: String) = rule.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue(placeOf("Work").top == placeOf("Trip to Tampere").top && placeOf("Work").right <= placeOf("Trip to Tampere").left + 1)
+        assertEquals(placeOf("Work").height, placeOf("Broken").height)
+        fun drag(name: String, x: Float, y: Float) {
+            rule.onNodeWithText(name).performTouchInput {
+                down(center)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                repeat(50) {
+                    moveBy(androidx.compose.ui.geometry.Offset(x / 50, y / 50))
+                    advanceEventTime(16)
+                }
+                up()
+            }
+            rule.waitForIdle()
+        }
+        val (width, height) = placeOf("Work").run { width to height }
+        drag("Work", width, 0f)
+        assertEquals(listOf("Shopping", "Trip to Tampere", "Work", "Second", "Cups", "Broken"), titles())
+        drag("Trip to Tampere", 0f, height * 2)
+        assertEquals(listOf("Shopping", "Work", "Second", "Cups", "Broken", "Trip to Tampere"), titles())
+        // Not among the pinned ones
+        drag("Work", 0f, -height)
+        assertEquals("Shopping", titles().first())
+        openMenu("Select notes")
+        rule.onNodeWithText("Cups").performClick()
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        picture("tiles-selected")
+        rule.onNodeWithContentDescription("Stop selecting").performClick()
+        rule.onNodeWithText("Second").performClick()
+        rule.onNodeWithText("Edit").assertIsDisplayed()
+        rule.runOnIdle { app.tiles = false }
     }
 
     @Test

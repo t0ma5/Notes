@@ -12,6 +12,7 @@ import android.os.Build
 import android.text.SpannableString
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
@@ -47,6 +48,13 @@ enum class Look(@param:StringRes val label: Int, @param:DrawableRes val backgrou
     DARK(R.string.look_dark, R.drawable.widget_dark),
 }
 
+// Of the title and the text, in sp
+enum class TextSize(@param:StringRes val label: Int, val sp: Float) {
+    SMALL(R.string.size_small, 14f),
+    NORMAL(R.string.size_normal, 17f),
+    LARGE(R.string.size_large, 21f),
+}
+
 // Which note each widget shows, and how
 class WidgetSettings(context: Context) {
     private val stored = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
@@ -54,9 +62,13 @@ class WidgetSettings(context: Context) {
     fun note(widget: Int): String? = stored.getString("note-$widget", null)
     fun look(widget: Int): Look = Look.entries.find { it.name == stored.getString("look-$widget", null) } ?: Look.CLEAR
     fun showsTitle(widget: Int): Boolean = stored.getBoolean("title-$widget", true)
-    fun save(widget: Int, note: String, look: Look, showsTitle: Boolean = true) =
-        stored.edit().putString("note-$widget", note).putString("look-$widget", look.name).putBoolean("title-$widget", showsTitle).apply()
-    fun forget(widget: Int) = stored.edit().remove("note-$widget").remove("look-$widget").remove("title-$widget").apply()
+    fun size(widget: Int): TextSize = TextSize.entries.find { it.name == stored.getString("size-$widget", null) } ?: TextSize.NORMAL
+    fun save(widget: Int, note: String, look: Look, showsTitle: Boolean = true, size: TextSize = TextSize.NORMAL) =
+        stored.edit().putString("note-$widget", note).putString("look-$widget", look.name).putBoolean("title-$widget", showsTitle).putString("size-$widget", size.name).apply()
+    fun forget(widget: Int) = stored.edit().remove("note-$widget").remove("look-$widget").remove("title-$widget").remove("size-$widget").apply()
+
+    // Null when none was chosen yet, or it is gone
+    fun shownNote(notes: Notes, widget: Int): Record? = note(widget)?.let(notes::current)?.let(notes::get)?.takeIf { it.number("trashed") == 0L }
 }
 
 class NoteWidget : AppWidgetProvider() {
@@ -106,7 +118,8 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
     val settings = WidgetSettings(context)
     val views = RemoteViews(context.packageName, R.layout.widget)
     views.setInt(R.id.widget, "setBackgroundResource", settings.look(widget).background)
-    val note = settings.note(widget)?.let(notes::current)?.let(notes::get)?.takeIf { it.number("trashed") == 0L }
+    val note = settings.shownNote(notes, widget)
+    val size = settings.size(widget).sp
 
     val rows = note?.let { rowsOf(context, notes, it) }.orEmpty()
     val title = when {
@@ -116,6 +129,7 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
         else -> ""
     }
     views.setTextViewText(R.id.widget_title, title)
+    views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, size)
     views.setViewVisibility(R.id.widget_title, if (title.isEmpty()) View.GONE else View.VISIBLE)
     // The + is beside the title, or beside the rows when there is no title
     val canAdd = note != null && canAddRows(note)
@@ -150,7 +164,7 @@ fun buildWidget(context: Context, notes: Notes, widget: Int): RemoteViews {
         },
     )
     val items = RemoteViewsCompat.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
-    rows.forEachIndexed { i, row -> items.addItem(row.id?.hashCode()?.toLong() ?: i.toLong(), row.build(context)) }
+    rows.forEachIndexed { i, row -> items.addItem(row.id?.hashCode()?.toLong() ?: i.toLong(), row.build(context, size)) }
     RemoteViewsCompat.setRemoteAdapter(context, views, widget, R.id.widget_rows, items.build())
     return views
 }
@@ -159,9 +173,10 @@ private fun Context.pixels(dp: Int) = (dp * resources.displayMetrics.density).ro
 
 // id: null = a line of a text. done: null = without a box.
 class WidgetRow(val text: CharSequence, val id: String? = null, val done: Boolean? = null, val info: String = "") {
-    fun build(context: Context) = RemoteViews(context.packageName, R.layout.widget_row).also { views ->
+    fun build(context: Context, size: Float) = RemoteViews(context.packageName, R.layout.widget_row).also { views ->
         views.setTextViewText(R.id.widget_row_text, text)
         views.setTextViewText(R.id.widget_row_info, info)
+        listOf(R.id.widget_row_text, R.id.widget_row_info).forEach { views.setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size) }
         views.setViewVisibility(R.id.widget_row_info, if (info.isEmpty()) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_row_box, if (done == null) View.GONE else View.VISIBLE)
         views.setImageViewResource(R.id.widget_row_box, if (done == true) R.drawable.widget_box_done else R.drawable.widget_box)

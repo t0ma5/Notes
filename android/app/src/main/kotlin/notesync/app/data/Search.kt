@@ -12,6 +12,10 @@ private val ACCENTS = Regex("""\p{M}+""")
 private val OTHER_LETTERS = Regex("[ıøłđæœßς]")
 private val LETTERS = mapOf("ı" to "i", "ø" to "o", "ł" to "l", "đ" to "d", "æ" to "ae", "œ" to "oe", "ß" to "ss", "ς" to "σ")
 private val SPACE = Regex("""[\s\p{Z}]+""")
+private const val FIRST_LINES = 6
+private val NOTE_LINK = Regex("""\[\[([^\[\]]+)\]\]""")
+private val LINK = Regex("""\[([^\[\]]+)\]\([^()\s]*\)""")
+private val INLINE_MARKS = Regex("""\*\*|~~|`""")
 // Not the # of a tag
 private val LINE_START = Regex("""^\s*(?:[#>\-*+]+\s+)*(?:\[[ xX]\]\s+)?""")
 
@@ -87,6 +91,22 @@ fun marksIn(text: String, words: List<String>): List<Pair<Int, Int>> {
         }
     }
     return marks
+}
+
+class ShortRow(val text: String, val done: Boolean, val count: Long)
+
+// What a tile shows of a note below its name: the first lines, without marks. A note without a title is called after its
+// first line, so that one is left out.
+fun firstLines(type: String, title: String, body: String, rows: List<ShortRow>): List<String> {
+    val skipped = if (title.isEmpty()) 1 else 0
+    val lines = if (type == TEXT) {
+        body.trim().take(2000).split('\n').drop(skipped).map { it.trim() }.filter { !ONLY_MARKS.matches(it) }.map {
+            it.replaceFirst(LINE_START, "").replace(NOTE_LINK, "$1").replace(LINK, "$1").replace(INLINE_MARKS, "")
+        }
+    } else {
+        rows.drop(skipped).filter { type == COUNTER || !it.done }.map { if (type == COUNTER) "${it.text} ${it.count}" else it.text }
+    }
+    return lines.filter { it.isNotEmpty() }.take(FIRST_LINES).map { line -> line.take(MAX_CHARS).dropLastWhile { it.isHighSurrogate() } }
 }
 
 // The first lines with one of the words, without the marks at their start, and cut to what is around the word

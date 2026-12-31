@@ -19,17 +19,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -52,13 +56,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,14 +85,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import notesync.app.NotesApp
 import notesync.app.R
 import notesync.app.data.CHECKLIST
 import notesync.app.data.COUNTER
 import notesync.app.data.Notes
 import notesync.app.data.Record
+import notesync.app.data.ShortRow
 import notesync.app.data.TEXT
 import notesync.app.data.doneLike
+import notesync.app.data.firstLines
 import notesync.app.data.linesWith
 import notesync.app.data.marksIn
 import notesync.app.data.searchWords
@@ -92,13 +104,14 @@ import notesync.app.data.searchWords
 private const val PINNED_ROWS = 12
 private const val MAX_REMINDERS = 3
 private val PreviewHeight = 180.dp
+private val TileGap = 14.dp
 private val LineStart = Regex("""^[#>\-*\s]+""")
 
 @Composable
 fun ListScreen(
     notes: Notes,
     showing: Showing,
-    listState: LazyListState,
+    gridState: LazyGridState,
     messages: Messages,
     files: BackupFiles,
     // Copied images, into a new note
@@ -151,7 +164,7 @@ fun ListScreen(
     val shown = (if (inBin) notes.bin() else if (inArchive) notes.archive() else if (searched.isEmpty()) notes.list() else notes.all())
         .filter { (tag == null || notes.hasTag(it, tag)) && notes.matches(it, searched) }
         .associateBy { it.id }
-    val reorder = rememberReorder(listState)
+    val reorder = rememberReorder(gridState)
     val order = reorder.order?.filter { it in shown }.orEmpty()
     // While dragging only the group that is dragged is in the new order
     val ids = if (order.isEmpty()) shown.keys.toList() else shown.keys.filter { it !in order }.let { rest ->
@@ -265,23 +278,37 @@ fun ListScreen(
             )
             return@Column
         }
-        LazyColumn(
+        // Two columns. Not in the bin, where each note has buttons, and not while searching, where what was found is shown.
+        val hasTiles = (context.applicationContext as NotesApp).tiles && !inBin && searched.isEmpty()
+        val tiles = if (hasTiles) ids.filter { inArchive || !shown.getValue(it).flag("pinned") } else emptyList()
+        val sides = tiles.withIndex().associate { (i, id) -> id to if (i % 2 == 0) Side.LEFT else Side.RIGHT }
+        val tileHeight = tileHeight()
+        LazyVerticalGrid(
+            GridCells.Fixed(2),
             Modifier.page().weight(1f),
-            listState,
+            gridState,
             contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),
         ) {
-            items(ids, { it }) { id ->
+            items(ids, { it }, { GridItemSpan(if (it in sides) 1 else maxLineSpan) }) { id ->
                 val note = shown.getValue(id)
                 val group = shown.values.filter { it.flag("pinned") == note.flag("pinned") }.map { it.id }
                 val moved = Modifier.movedBy(reorder, id).background(MaterialTheme.colorScheme.background)
-                Column((if (reorder.dragged == id) moved else moved.animateItem()).fillMaxWidth()) {
-                    HorizontalDivider(Modifier.padding(horizontal = SidePadding), color = MaterialTheme.colorScheme.outlineVariant)
+                val side = sides[id]
+                val line = MaterialTheme.colorScheme.outlineVariant
+                val tile = if (side == null) Modifier else Modifier.height(tileHeight)
+                // Between the columns
+                val between = if (side != Side.LEFT) Modifier else Modifier.drawBehind {
+                    val width = 1.dp.toPx()
+                    drawRect(line, Offset(size.width - width, 0f), Size(width, size.height))
+                }
+                Column((if (reorder.dragged == id) moved else moved.animateItem()).fillMaxWidth().then(tile).then(between)) {
+                    HorizontalDivider(Modifier.padding(start = if (side == Side.RIGHT) 0.dp else SidePadding, end = if (side == Side.LEFT) 0.dp else SidePadding), color = line)
                     if (inBin) {
                         BinEntry(notes, note, searched, { notes.update(id, "trashed" to 0, "archived" to false) }, { toDelete = listOf(id) })
                     } else {
                         // Moving among notes that a search or a tag hides would put it in unexpected places
                         val canMove = inList && tag == null && words.isNullOrBlank() && chosen == null
-                        Entry(notes, note, searched, reorder, group, canMove, chosen?.contains(id), inArchive, messages) {
+                        Entry(notes, note, searched, reorder, group, canMove, chosen?.contains(id), inArchive, side, messages) {
                             if (chosen == null) onOpen(id, false) else selected = if (id in chosen) chosen - id else chosen + id
                         }
                     }
@@ -326,6 +353,19 @@ fun ListScreen(
             messages.clear()
             toDelete = emptyList()
         }
+    }
+}
+
+private enum class Side { LEFT, RIGHT }
+
+// All tiles are equally high: two lines for the name, three for the text and one below them, at any size of the text
+@Composable
+private fun tileHeight(): Dp {
+    val type = MaterialTheme.typography
+    return with(LocalDensity.current) {
+        val lines = type.titleMedium.lineHeight.toPx() * 2 + type.bodySmall.lineHeight.toPx() * 3 + type.labelSmall.lineHeight.toPx()
+        // The line on top, the space inside, and what is between its parts
+        lines.toDp() + 1.dp + 24.dp + 8.dp
     }
 }
 
@@ -420,32 +460,57 @@ fun nameOf(notes: Notes, note: Record): String = note.text("title")
 
 @Composable
 private fun NameLine(notes: Notes, note: Record, searched: List<String>, inArchive: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Name(notes, note, searched, Modifier.weight(1f))
+        Info(notes, note, inArchive)
+    }
+}
+
+@Composable
+private fun Name(notes: Notes, note: Record, searched: List<String>, modifier: Modifier = Modifier) {
     val name = nameOf(notes, note)
+    val hasImages = notes.imagesOf(note.id).isNotEmpty()
+    Text(
+        if (name.isEmpty()) AnnotatedString(stringResource(if (hasImages) R.string.image else R.string.untitled)) else marked(name, searched),
+        modifier,
+        // Quiet around what was found in it, or that would look like the rest
+        if (name.isEmpty() && !hasImages || marksIn(name, searched).isNotEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+@Composable
+private fun Info(notes: Notes, note: Record, inArchive: Boolean) {
     val rows = notes.rows(note.id)
     val open = rows.count { !it.flag("done") }
     val images = notes.imagesOf(note.id).size
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Text(
-            if (name.isEmpty()) AnnotatedString(stringResource(if (images > 0) R.string.image else R.string.untitled)) else marked(name, searched),
-            Modifier.weight(1f),
-            // Quiet around what was found in it, or that would look like the rest
-            if (name.isEmpty() && images == 0 || marksIn(name, searched).isNotEmpty()) muted else Color.Unspecified,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium,
-        )
-        val remind = note.number("remind").takeIf { it > System.currentTimeMillis() }?.let { formatTime(it) }
-        val info = listOfNotNull(
-            if (note.flag("archived") && !inArchive) stringResource(R.string.archived) else null,
-            if (notes.isShared(note.id)) stringResource(R.string.shared) else null,
-            remind,
-            if (images > 0) pluralStringResource(R.plurals.images, images, images) else null,
-            if (note.text("type") != CHECKLIST || rows.isEmpty()) null else if (open == 0) stringResource(R.string.done) else stringResource(R.string.open_count, open),
-        )
-        if (info.isNotEmpty()) {
-            Caps(info.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = muted)
-        }
+    val remind = note.number("remind").takeIf { it > System.currentTimeMillis() }?.let { formatTime(it) }
+    val info = listOfNotNull(
+        if (note.flag("archived") && !inArchive) stringResource(R.string.archived) else null,
+        if (notes.isShared(note.id)) stringResource(R.string.shared) else null,
+        remind,
+        if (images > 0) pluralStringResource(R.plurals.images, images, images) else null,
+        if (note.text("type") != CHECKLIST || rows.isEmpty()) null else if (open == 0) stringResource(R.string.done) else stringResource(R.string.open_count, open),
+    )
+    if (info.isNotEmpty()) {
+        Caps(info.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// Below the name in a tile: its first lines, or an image when there are none
+@Composable
+private fun FirstLines(notes: Notes, note: Record, modifier: Modifier) {
+    val rows = notes.rows(note.id)
+    val image = notes.imagesOf(note.id).firstOrNull()
+    val lines = remember(note, rows) {
+        firstLines(note.text("type"), note.text("title"), note.text("body"), rows.map { ShortRow(it.text("text"), it.flag("done"), it.number("count")) })
+    }
+    if (lines.isEmpty() && image != null) {
+        SmallImage(notes, image, modifier.fillMaxWidth())
+    } else {
+        Text(lines.joinToString("\n"), modifier.fillMaxWidth(), MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -479,9 +544,9 @@ private fun Hits(notes: Notes, note: Record, searched: List<String>) {
     }
 }
 
-// isSelected: null while notes can't be selected
+// isSelected: null while notes can't be selected. side: null for one over the whole width, otherwise it is a tile.
 @Composable
-private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: Reorder, group: List<String>, canMove: Boolean, isSelected: Boolean?, inArchive: Boolean, messages: Messages, onOpen: () -> Unit) {
+private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: Reorder, group: List<String>, canMove: Boolean, isSelected: Boolean?, inArchive: Boolean, side: Side?, messages: Messages, onOpen: () -> Unit) {
     val resources = LocalResources.current
     val id = note.id
     val moveToBin = {
@@ -505,13 +570,25 @@ private fun Entry(notes: Notes, note: Record, searched: List<String>, reorder: R
             .then(drag)
             .semantics { if (isSelected == null) customActions = actions }
             .fillMaxWidth()
-            .padding(horizontal = SidePadding, vertical = 14.dp),
-        Arrangement.spacedBy(14.dp),
+            .then(
+                if (side == null) {
+                    Modifier.padding(horizontal = SidePadding, vertical = 14.dp)
+                } else {
+                    Modifier.fillMaxHeight().padding(start = if (side == Side.LEFT) SidePadding else TileGap, end = if (side == Side.LEFT) TileGap else SidePadding).padding(vertical = 12.dp)
+                },
+            ),
+        Arrangement.spacedBy(if (side == null) 14.dp else 10.dp),
     ) {
         if (isSelected != null) {
             Square(isSelected, Modifier.padding(top = 3.dp))
         }
-        Column(Modifier.weight(1f)) {
+        if (side != null) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                Name(notes, note, searched)
+                FirstLines(notes, note, Modifier.weight(1f))
+                Info(notes, note, inArchive)
+            }
+        } else Column(Modifier.weight(1f)) {
             NameLine(notes, note, searched, inArchive)
             if (searched.isNotEmpty()) {
                 Hits(notes, note, searched)

@@ -37,6 +37,7 @@ import notesync.app.widget.AddActivity
 import notesync.app.widget.Look
 import notesync.app.widget.NoteWidget
 import notesync.app.widget.TapActivity
+import notesync.app.widget.TextSize
 import notesync.app.widget.WidgetActivity
 import notesync.app.widget.WidgetSettings
 import notesync.app.widget.buildWidget
@@ -78,9 +79,9 @@ class WidgetTest {
         }
     }
 
-    private fun place(note: String, look: Look, showsTitle: Boolean = true): Int {
+    private fun place(note: String, look: Look, showsTitle: Boolean = true, size: TextSize = TextSize.NORMAL): Int {
         val id = shadowOf(manager).createWidget(NoteWidget::class.java, R.layout.widget)
-        WidgetSettings(app).save(id, note, look, showsTitle)
+        WidgetSettings(app).save(id, note, look, showsTitle, size)
         showWidgets(app, notes)
         run()
         return id
@@ -228,6 +229,36 @@ class WidgetTest {
     }
 
     @Test
+    fun `the text has one of three sizes, and changing how it looks keeps the note`() {
+        val list = shopping()
+        val widgets = TextSize.entries.map { place(list, Look.DARK, size = it) }
+        picture(widgets, "widget-sizes")
+        fun sizeOf(id: Int) = framed(id).findViewById<TextView>(R.id.widget_title).textSize / app.resources.displayMetrics.density
+        assertEquals(listOf(14f, 17f, 21f), widgets.map(::sizeOf))
+        val other = notes.addNote(TEXT, null)
+        notes.update(other, "title" to "Other")
+        val intent = Intent(app, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgets[1])
+        ActivityScenario.launchActivityForResult<WidgetActivity>(intent).use { scenario ->
+            rule.onNodeWithText("Or choose another note").assertIsDisplayed()
+            rule.onNodeWithText("Glass").performClick()
+            rule.onNodeWithText("Large").performClick()
+            scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(image))
+                File(System.getProperty("screenshots")!!, "widget-change.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            rule.onNodeWithText("Save").performClick()
+            assertEquals(android.app.Activity.RESULT_OK, scenario.result.resultCode)
+        }
+        val settings = WidgetSettings(app)
+        assertEquals(Triple(list, Look.GLASS, TextSize.LARGE), Triple(settings.note(widgets[1]), settings.look(widgets[1]), settings.size(widgets[1])))
+        assertEquals(21f, sizeOf(widgets[1]))
+        settings.forget(widgets[1])
+        assertEquals(TextSize.NORMAL, settings.size(widgets[1]))
+    }
+
+    @Test
     fun `the plus adds rows over the home screen`() {
         val list = shopping()
         val widget = place(list, Look.CLEAR)
@@ -284,6 +315,7 @@ class WidgetTest {
         val intent = Intent(app, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
         ActivityScenario.launchActivityForResult<WidgetActivity>(intent).use { scenario ->
             rule.onNodeWithText("Clear").performClick()
+            rule.onNodeWithText("Save").assertDoesNotExist()
             rule.onNodeWithText("Show title").assertIsOn().performClick()
             rule.onNodeWithText("Show title").assertIsOff()
             rule.onNodeWithText("Shopping").assertIsDisplayed()

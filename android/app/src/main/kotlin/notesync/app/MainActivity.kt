@@ -89,6 +89,16 @@ class NotesApp : Application(), LinkStore {
             settings.edit().putBoolean("screenOn", value).apply()
         }
 
+    private var tilesState by mutableStateOf<Boolean?>(null)
+
+    // The list in two columns
+    var tiles: Boolean
+        get() = tilesState ?: settings.getBoolean("tiles", false)
+        set(value) {
+            tilesState = value
+            settings.edit().putBoolean("tiles", value).apply()
+        }
+
     // Goes on while the app is open, for the reminders
     var now by mutableLongStateOf(System.currentTimeMillis())
         private set

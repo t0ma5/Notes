@@ -90,6 +90,7 @@ fun SettingsPage(
             Group(R.string.look)
             Setting(R.string.light_theme, null, light, onLight)
             Setting(R.string.screen_on, R.string.screen_on_note, app.screenOn) { app.screenOn = it }
+            Setting(R.string.tiles, R.string.tiles_note, app.tiles) { app.tiles = it }
 
             if (canAskForTile) {
                 val context = LocalContext.current

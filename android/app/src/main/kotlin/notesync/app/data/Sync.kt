@@ -53,21 +53,24 @@ private val RETRIES = listOf(MINUTE, 5 * MINUTE, 15 * MINUTE)
 
 private const val TIMEOUT = 30_000
 
+// The page of an error can be long before it says what is wrong
+private const val MAX_ERROR_BYTES = 20_000
+
 // In one sync. The rest follows a little later, so a new phone with many images is not stopped by the firewall.
 private const val IMAGES_AT_ONCE = 6
 private const val WAIT_FOR_IMAGES = 10_000L
 // An image that can't be sent or got now waits before its next try, longer each time
-private const val MAX_ERROR_BYTES = 1000
 private const val FIRST_WAIT = 20_000L
 private const val LONGEST_WAIT = 60 * 60_000L
 // One that waits longer than this has failed several times. No sync is started for it any more, it goes along with others.
 private const val NOT_WORTH_IT = 10 * 60_000L
 
-enum class Problem { OFFLINE, REFUSED, UNREADABLE, TOO_LONG, SHARE_REFUSED }
+// USED_UP: no more requests today
+enum class Problem { OFFLINE, USED_UP, REFUSED, UNREADABLE, TOO_LONG, SHARE_REFUSED }
 
 // What is missing when a server isn't ready for its admin. NO_ADMIN: it has no secret ADMINS, or one that can't be read.
 // OTHER_ADMIN: that secret is someone else's. NO_SERVER: something else than our server answers there.
-enum class Missing { ADDRESS, OFFLINE, NO_ADMIN, OTHER_ADMIN, NO_SERVER }
+enum class Missing { ADDRESS, OFFLINE, USED_UP, NO_ADMIN, OTHER_ADMIN, NO_SERVER }
 
 enum class Joined { ADDED, NOT_YET, INCOMPLETE, PAIRING_CODE, OTHER_SERVER }
 
@@ -81,6 +84,14 @@ data class SyncStatus(val time: Long? = null, val problem: Problem? = null, val 
 }
 
 class RefusedException : IOException("The server refused the code")
+
+class UsedUpException : IOException("No more requests today")
+
+private val USED_UP = Regex("""\b1027\b""")
+
+// Cloudflare answers so itself, in place of the server, once the requests of the day are used up (free plan). It counts
+// again from midnight UTC. The firewall gives other numbers, also with status 429. As in extension/shared/check.js.
+fun isUsedUp(status: Int, text: String): Boolean = status >= 400 && USED_UP.containsMatchIn(text)
 
 class ImageAnswer(val status: Int, val bytes: ByteArray? = null)
 
@@ -139,7 +150,7 @@ object Http : Transport {
         return when (answer.status) {
             200 -> answer.bytes!!.decodeToString()
             401, 403, 404 -> throw RefusedException()
-            else -> throw IOException("Status ${answer.status}")
+            else -> throw if (isUsedUp(answer.status, answer.bytes?.decodeToString().orEmpty())) UsedUpException() else IOException("Status ${answer.status}")
         }
     }
 
@@ -319,6 +330,7 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             }
         }
         return when {
+            isUsedUp(answer.status, answer.bytes?.decodeToString().orEmpty()) -> Missing.USED_UP
             said("error") == "no admin" -> Missing.NO_ADMIN
             said("error") == "unknown" -> Missing.OTHER_ADMIN
             answer.status == 429 || answer.status >= 500 -> Missing.OFFLINE
@@ -421,6 +433,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
             }
         } catch (_: RefusedException) {
             Problem.REFUSED
+        } catch (_: UsedUpException) {
+            Problem.USED_UP
         } catch (_: IOException) {
             Problem.OFFLINE
         } catch (_: IllegalArgumentException) {
@@ -437,8 +451,8 @@ class Sync(private val notes: Notes, private val store: LinkStore, private val s
                 scope.launch { sync() }
             }
         }
-        planRetry(if (problem == Problem.OFFLINE) hasUnsent() else problem != Problem.REFUSED && result.imagesWaiting)
-        val failed = problem == Problem.OFFLINE || problem == Problem.REFUSED
+        planRetry(if (problem == Problem.OFFLINE || problem == Problem.USED_UP) hasUnsent() else problem != Problem.REFUSED && result.imagesWaiting)
+        val failed = problem in listOf(Problem.OFFLINE, Problem.USED_UP, Problem.REFUSED)
         val now = System.currentTimeMillis()
         show(if (failed) status.copy(problem = problem, tried = now) else SyncStatus(now, problem, result.admin, now))
     }

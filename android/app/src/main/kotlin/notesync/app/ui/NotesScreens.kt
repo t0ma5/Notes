@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -153,7 +153,7 @@ fun NotesScreens(
     val undo = stringResource(R.string.undo)
     val accessibility = LocalAccessibilityManager.current
     val messages = remember(host, undo, accessibility) { Messages(screen, host, undo, accessibility) }
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (notes == null || sync == null) {
@@ -254,7 +254,7 @@ fun NotesScreens(
                     if (showSettings) {
                         SettingsPage(sync, files, messages, light, onLight, { showSync = true }, { showPeople = true }.takeIf { sync.isLinked && sync.status.admin }, { showSettings = false })
                     } else {
-                        ListScreen(notes, showing, listState, messages, files, pasteNew, stateOf(sync), syncPressed.takeIf { sync.isLinked }, sync.isPressed, { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
+                        ListScreen(notes, showing, gridState, messages, files, pasteNew, stateOf(sync), syncPressed.takeIf { sync.isLinked }, sync.isPressed, { if (sync.isLinked) addShared = true else showSync = true }, { showSettings = true }, startSearch, { startSearch = false }, now) { id, new ->
                             openId = id
                             isNew = new
                         }

@@ -42,6 +42,7 @@ import notesync.app.data.RefusedException
 import notesync.app.data.SHARING
 import notesync.app.data.Sync
 import notesync.app.data.SyncStatus
+import notesync.app.data.UsedUpException
 import notesync.app.data.TEXT
 import notesync.app.data.Transport
 import notesync.app.data.ImageAnswer
@@ -275,7 +276,8 @@ class SyncTest {
             (200 to "<h1>Hello</h1>") to Missing.NO_SERVER,
             (200 to "[1]") to Missing.NO_SERVER,
             (403 to "") to Missing.NO_SERVER,
-            (429 to "error code: 1027") to Missing.OFFLINE,
+            (429 to "error code: 1027") to Missing.USED_UP,
+            (429 to "error code: 1015") to Missing.OFFLINE,
             (522 to "") to Missing.OFFLINE,
         )) {
             server.ready = answer
@@ -380,6 +382,9 @@ class SyncTest {
         phone.sync.sync()
         assertEquals(SyncStatus(time, Problem.OFFLINE, admin = true), phone.sync.status.copy(tried = null))
         assertEquals(phone.sync.status, phone.link.status)
+        server.failure = UsedUpException()
+        phone.sync.sync()
+        assertEquals(SyncStatus(time, Problem.USED_UP, admin = true), phone.sync.status.copy(tried = null))
         server.failure = RefusedException()
         phone.sync.sync()
         assertEquals(Problem.REFUSED, phone.sync.status.problem)

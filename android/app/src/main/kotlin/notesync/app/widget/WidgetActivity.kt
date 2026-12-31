@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,9 @@ import notesync.app.LockGate
 import notesync.app.NotesApp
 import notesync.app.R
 import notesync.app.data.Notes
+import notesync.app.data.Record
 import notesync.app.ui.Caps
+import notesync.app.ui.LineButton
 import notesync.app.ui.NotesTheme
 import notesync.app.ui.SwitchMark
 import notesync.app.ui.lineBelow
@@ -67,8 +70,8 @@ class WidgetActivity : ComponentActivity() {
                 LockGate(app.lock) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val notes = app.notes ?: return@Surface
-                        WidgetChoice(notes, settings.look(widget), settings.showsTitle(widget)) { note, look, showsTitle ->
-                            settings.save(widget, note, look, showsTitle)
+                        WidgetChoice(notes, settings.shownNote(notes, widget), settings.look(widget), settings.size(widget), settings.showsTitle(widget)) { note, look, size, showsTitle ->
+                            settings.save(widget, note, look, showsTitle, size)
                             showWidgets(this, notes)
                             setResult(Activity.RESULT_OK, result)
                             finish()
@@ -81,24 +84,29 @@ class WidgetActivity : ComponentActivity() {
 }
 
 @Composable
-private fun WidgetChoice(notes: Notes, startLook: Look, startTitle: Boolean, onChoose: (String, Look, Boolean) -> Unit) {
+private fun WidgetChoice(
+    notes: Notes,
+    // Null when it is new
+    current: Record?,
+    startLook: Look, startSize: TextSize, startTitle: Boolean,
+    onChoose: (String, Look, TextSize, Boolean) -> Unit,
+) {
     var look by rememberSaveable { mutableStateOf(startLook) }
+    var size by rememberSaveable { mutableStateOf(startSize) }
     var showsTitle by rememberSaveable { mutableStateOf(startTitle) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.safeDrawingPadding().padding(horizontal = 20.dp)) {
-        Caps(stringResource(R.string.background), Modifier.padding(top = 20.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
-        Row {
-            for (choice in Look.entries) {
-                Box(Modifier.selectable(choice == look, role = Role.RadioButton) { look = choice }.heightIn(min = 48.dp).padding(end = 20.dp), Alignment.Center) {
-                    Caps(stringResource(choice.label), Modifier.lineBelow(choice == look), color = if (choice == look) colors.onSurface else colors.onSurfaceVariant)
-                }
-            }
-        }
+        OneOf(R.string.background, Look.entries, look, { it.label }) { look = it }
+        OneOf(R.string.text_size, TextSize.entries, size, { it.label }) { size = it }
         Row(Modifier.fillMaxWidth().toggleable(showsTitle, role = Role.Switch) { showsTitle = it }.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.show_title), Modifier.weight(1f), colors.onSurface, style = MaterialTheme.typography.bodyLarge)
             SwitchMark(showsTitle)
         }
-        Caps(stringResource(R.string.choose_note), Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
+        if (current != null) {
+            // Only how it looks was changed
+            LineButton(stringResource(R.string.save), { onChoose(current.id, look, size, showsTitle) }, Modifier.padding(top = 8.dp), strong = true)
+        }
+        Caps(stringResource(if (current == null) R.string.choose_note else R.string.choose_other), Modifier.padding(top = if (current == null) 16.dp else 28.dp, bottom = 8.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
         val list = notes.list()
         if (list.isEmpty()) {
             Text(stringResource(R.string.no_notes), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -108,9 +116,22 @@ private fun WidgetChoice(notes: Notes, startLook: Look, startTitle: Boolean, onC
                 HorizontalDivider(color = colors.outlineVariant)
                 Text(
                     nameOf(notes, note).ifEmpty { stringResource(R.string.untitled) },
-                    Modifier.fillMaxWidth().clickable { onChoose(note.id, look, showsTitle) }.padding(vertical = 16.dp),
+                    Modifier.fillMaxWidth().clickable { onChoose(note.id, look, size, showsTitle) }.padding(vertical = 16.dp),
                     colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> OneOf(@StringRes name: Int, choices: List<T>, chosen: T, labelOf: (T) -> Int, onChoose: (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Caps(stringResource(name), Modifier.padding(top = 20.dp).semantics { heading() }, MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
+    Row {
+        for (choice in choices) {
+            Box(Modifier.selectable(choice == chosen, role = Role.RadioButton) { onChoose(choice) }.heightIn(min = 48.dp).padding(end = 20.dp), Alignment.Center) {
+                Caps(stringResource(labelOf(choice)), Modifier.lineBelow(choice == chosen), color = if (choice == chosen) colors.onSurface else colors.onSurfaceVariant)
             }
         }
     }
