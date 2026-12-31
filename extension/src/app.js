@@ -1,5 +1,5 @@
 import { cleanImages } from '../shared/images.js'
-import { compareOrder, doneLike, getField, hasWords, isGone, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
+import { compareOrder, doneLike, firstLines, getField, hasWords, isGone, linesWith, linkName, marksIn, newId, orderBetween, rowsIn, searchWords, tagsIn } from '../shared/records.js'
 import { importBackup, LOCKED, needsPassword, openTomatoBackup } from './backup.js'
 import { dueIn, showDue } from './badge.js'
 import { ask, clearMessage, h, icon, iconButton, makeSortable, openMenu, placeMessage, showMessage } from './dom.js'
@@ -8,8 +8,8 @@ import { showTime } from './time.js'
 import { importMarkdown, isMarkdown } from './import.js'
 import { renderMarkdown, setTask } from './markdown.js'
 import { nameIn } from './names.js'
-import { addImages, forgetImages, isImage, showImages } from './pictures.js'
-import { refreshSettings, showSettings } from './settings.js'
+import { addImages, drawSmall, forgetImages, isImage, showImages } from './pictures.js'
+import { hasTiles, refreshSettings, showSettings } from './settings.js'
 import { getMeta, openNotes, setMeta, tellBackground } from './storage.js'
 import { addShared, askToShare, backupKey, showShareCode, showSync, startSync, syncNow, syncPressed } from './sync.js'
 
@@ -557,6 +557,7 @@ function pinnedContent(note) {
 function buildEntry(note) {
   const info = noteInfo(note)
   const words = searchWords(search.value)
+  const tile = isTile(note)
   const isSelected = selected?.has(note.id)
   const open = () => showBin ? null : selected ? toggleSelected(note.id) : openEditor(note.id)
   // Alt with up or down moves the note among those that are pinned like it
@@ -573,7 +574,7 @@ function buildEntry(note) {
     }
   }
   return h('article', {
-    className: 'note',
+    className: tile ? 'note tile' : 'note',
     'data-id': note.id,
     'data-group': groupOf(note),
     onclick: event => {
@@ -586,12 +587,25 @@ function buildEntry(note) {
   },
   h('h2', {},
     selected && h('input', { type: 'checkbox', className: 'pick', checked: isSelected, 'data-key': `pick-${note.id}`, 'aria-label': `Select ${titleOf(note) || 'this note'}`, onchange: () => toggleSelected(note.id) }),
-    h('button', { type: 'button', 'data-key': `note-${note.id}`, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown', onclick: event => event.ctrlKey || event.metaKey || open(), onkeydown: move, disabled: showBin }, ...marked(nameOf(note), words)),
-    info && h('span', { className: 'note-info' }, info)),
+    h('button', { type: 'button', 'data-key': `note-${note.id}`, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown', onclick: event => event.ctrlKey || event.metaKey || open(), onkeydown: move, disabled: showBin }, ...tile ? [h('span', { className: 'tile-name' }, nameOf(note))] : marked(nameOf(note), words)),
+    info && !tile && h('span', { className: 'note-info' }, info)),
+  tile && tileContent(note),
+  tile && info && h('span', { className: 'note-info' }, info),
   words.length > 0 ? hits(note, words) : !showBin && !showArchive && !selected && isPinned(note) && pinnedContent(note),
   showBin && h('div', { className: 'actions' },
     h('button', { type: 'button', className: 'text-button', onclick: () => change(note.id, { trashed: 0, archived: false }) }, 'Restore'),
     h('button', { type: 'button', className: 'text-button danger', onclick: () => deleteForGood([note]) }, 'Delete')))
+}
+
+// Not in the bin, where each note has buttons, and not while searching, where what was found is shown
+const isTile = note => hasTiles() && !showBin && searchWords(search.value).length === 0 && (showArchive || !isPinned(note))
+
+function tileContent(note) {
+  const rows = rowsOf(note.id).map(row => ({ text: getField(row, 'text') ?? '', done: Boolean(getField(row, 'done')), count: getField(row, 'count') ?? 0 }))
+  const lines = firstLines(typeOf(note), titleOf(note), getField(note, 'body') ?? '', rows)
+  return lines.length === 0 && imagesOf(note.id).length > 0
+    ? h('canvas', { className: 'small-image', 'data-note': note.id, width: 1, height: 1 })
+    : h('div', { className: 'first-lines' }, lines.join('\n'))
 }
 
 const shownEntries = new Map()
@@ -601,7 +615,7 @@ function renderList() {
   const focused = document.activeElement?.dataset?.key
   const place = [...list.children].findIndex(entry => entry.contains(document.activeElement))
   const wanted = notes.map(note => {
-    const looks = JSON.stringify([showBin, showArchive, selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).length, note.f, rowsOf(note.id).map(row => [row.id, row.f])])
+    const looks = JSON.stringify([showBin, showArchive, isTile(note), selected && selected.has(note.id), searchWords(search.value), isDue(note), imagesOf(note.id).length, note.f, rowsOf(note.id).map(row => [row.id, row.f])])
     const shown = shownEntries.get(note.id)
     if (shown?.looks === looks) {
       return shown.entry
@@ -627,6 +641,11 @@ function renderList() {
       next.focus()
     }
   }
+  const tiles = [...list.querySelectorAll('.tile')]
+  list.classList.toggle('tiles', tiles.length > 0)
+  // The pinned notes come first, over the whole width
+  tiles.forEach((tile, i) => tile.classList.toggle('right', i % 2 === 1))
+  list.querySelectorAll('.small-image:not([data-drawn])').forEach(canvas => drawSmall(engine, canvas))
   list.querySelectorAll('.note > .markdown').forEach(text => text.classList.toggle('cut', text.scrollHeight > text.clientHeight))
 }
 
@@ -981,7 +1000,7 @@ async function moveToShared(id) {
   const problem = await syncNow(engine)
   refreshNow()
   if (problem) {
-    showMessage(problem === 'refused' ? 'Not shared: the server refused this code' : 'Not shared: the server can’t be reached')
+    showMessage(problem === 'refused' ? 'Not shared: the server refused this code' : problem === 'usedUp' ? 'Not shared: the server has used up its free requests for today' : 'Not shared: the server can’t be reached')
     return null
   }
   const changedElsewhere = 'This note was deleted or shared on another device'
@@ -1273,6 +1292,7 @@ function mainMenu() {
           ['Settings', () => showSettings({
             engine,
             isLinked: linked,
+            onTiles: refresh,
             openSync: () => isPopup && !linked() ? openTab('?sync') : showSync(),
             chooseBackup
           })]

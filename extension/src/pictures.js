@@ -38,6 +38,28 @@ async function urlOf(engine, image) {
   return urls.get(image.id)
 }
 
+// Small, for the tiles of the list. A canvas keeps only its own few pixels. Stays empty until the file has arrived.
+export async function drawSmall(engine, canvas) {
+  const image = engine.imagesOf(canvas.dataset.note)[0]
+  const bytes = image && await engine.images.read(image.id)
+  if (!bytes || canvas.dataset.drawn) {
+    return
+  }
+  canvas.dataset.drawn = 'yes'
+  try {
+    const [width, height] = ['width', 'height'].map(name => getField(image, name) || 1)
+    // It fills the tile, and the rest is cut off
+    const scale = Math.min(1, Math.max(canvas.clientWidth / width, canvas.clientHeight / height) * devicePixelRatio)
+    const picture = await createImageBitmap(new Blob([bytes], { type: getField(image, 'type') }), { resizeWidth: Math.max(1, Math.round(width * scale)), resizeQuality: 'high' })
+    canvas.width = picture.width
+    canvas.height = picture.height
+    canvas.getContext('2d').drawImage(picture, 0, 0)
+    picture.close()
+  } catch {
+    // It can't be read
+  }
+}
+
 // Fills the box with the images of the note; those that are there already stay
 export function showImages(engine, noteId, box, readOnly) {
   const images = engine.imagesOf(noteId)

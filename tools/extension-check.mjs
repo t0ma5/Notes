@@ -1,4 +1,4 @@
-// Two browsers with the extension, syncing through the Worker on this PC: node tools/extension-check.mjs [folder for pictures]
+// Two browsers with the extension, syncing through the Worker on this PC: node tools/extension-check.mjs [folder for pictures] [tiles = only that part]
 // BROWSER = path of Brave or Chrome. Uses throwaway profiles, never your own.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -15,7 +15,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 setTimeout(() => {
   console.error('Took too long')
   process.exit(1)
-}, 110_000).unref()
+}, 150_000).unref()
 
 // The same extension, but allowed to reach this PC and to read pages without asking: nobody can click on the question or
 // on the right-click menu here
@@ -202,6 +202,73 @@ async function makeEmptyServer() {
   }
 }
 
+// Two columns, in a browser of its own. And what is told when Cloudflare answers in place of the server.
+async function checkTiles() {
+  const c = await openBrowser('c')
+  const limited = createServer((request, response) => {
+    response.statusCode = 429
+    response.end('error code: 1027')
+  })
+  try {
+    const page = await c.open()
+    const make = (type, title, fill) => `button('New note').click(); await wait(60); button('${type}', $('.menu')).click(); await until(() => $('#editor').open)
+      type($('#editor .title'), ${JSON.stringify(title)}); ${fill}; await wait(150); button('Back').click(); await wait(100);`
+    const rows = text => `type($('#editor .add'), ${JSON.stringify(text)}); $('#editor .add').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))`
+    const order = "[...document.querySelectorAll('.note')].map(note => note.querySelector('h2 button').textContent)"
+    await page.run(make('Checklist', 'Shopping', `${rows('Milk\nBread\nCoffee')}; button('Pin', $('#editor')).click()`)
+      + make('Checklist', 'Work', rows('Call Mika\nSend the plan\nBook a room for the whole afternoon'))
+      + make('Counter', 'Coffee', rows('Cups'))
+      + make('Note', 'A long weekend in the north, with a night train', "type($('#editor .body'), '# Plan\\nTrain at **21:05**\\n- [ ] Tickets\\n- [ ] Hotel\\n\\nTake warm clothes with you, also for the evenings')")
+      + `const files = new DataTransfer(); const canvas = new OffscreenCanvas(900, 600); const draw = canvas.getContext('2d')
+        draw.fillStyle = '#357'; draw.fillRect(0, 0, 900, 600); draw.fillStyle = '#eb7'; draw.fillRect(300, 150, 300, 300)
+        files.items.add(new File([await canvas.convertToBlob()], 'a.png', { type: 'image/png' }));`
+      + make('Note', 'Map', "$('#image-file').files = files.files; $('#image-file').dispatchEvent(new Event('change')); await until(() => $('#editor .image img'))"))
+    const before = await page.run(`return ${order}`)
+    assert.equal(before[0], 'Shopping')
+    assert.equal(await page.run("return document.querySelectorAll('.tile').length"), 0)
+    await page.run("await setting('Tiles'); $('#settings').close(); await until(() => $('.small-image').dataset.drawn && $('.small-image').width > 1); $('#snackbar').textContent = ''")
+    await page.picture('tiles')
+    assert.deepEqual(await page.run(`return ${order}`), before)
+    const boxes = await page.run("return [...document.querySelectorAll('.note')].map(note => { const { x, y, width, height } = note.getBoundingClientRect(); return [x, y, width, height].map(Math.round) })")
+    const [pinned, ...tiles] = boxes
+    assert.ok(pinned[2] >= tiles[0][2] + tiles[1][2] - 1)
+    assert.deepEqual([new Set(tiles.map(box => box[3])).size, tiles[0][1] === tiles[1][1], tiles[2][1] - tiles[0][1], tiles[0][0] < tiles[1][0]], [1, true, tiles[0][3], true])
+    assert.equal(await page.run("return [...document.querySelectorAll('.tile')].find(tile => tile.textContent.startsWith('Work')).querySelector('.first-lines').textContent"), 'Call Mika\nSend the plan\nBook a room for the whole afternoon')
+    assert.equal(await page.run("return document.querySelectorAll('.tile :is(input, a)').length"), 0)
+    // The first tile goes behind the second: left and right count, not above and below
+    const drag = right => `const [from, to] = document.querySelectorAll('.tile'); const box = to.getBoundingClientRect(); const dataTransfer = new DataTransfer()
+      const fire = (at, name) => at.dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer, clientX: box.x + box.width * ${right ? 0.8 : 0.2}, clientY: box.y + 10 }))
+      fire(from, 'dragstart'); fire(to, 'dragover'); const mark = to.className; fire(to, 'drop'); fire(from, 'dragend'); await wait(200); return [mark.split(' ').at(-1), ${order}]`
+    const [first, second, ...rest] = before.slice(1)
+    assert.deepEqual(await page.run(drag(false)), ['drop-before', before])
+    assert.deepEqual(await page.run(drag(true)), ['drop-after', ['Shopping', second, first, ...rest]])
+    // A tick in a pinned note, the selection, and a search, which shows what it found instead
+    await page.run("$('.note:not(.tile) .row input').click(); await wait(200); button('Menu').click(); await wait(60); button('Select notes', $('.menu')).click(); await wait(200); document.querySelectorAll('.tile')[1].click(); await wait(200)")
+    assert.equal(await page.run("return document.querySelectorAll('.tile .pick:checked').length"), 1)
+    await page.picture('tiles-selected')
+    assert.equal(await page.run("button('Stop selecting').click(); await wait(100); type($('#search'), 'mika'); await wait(200); return document.querySelectorAll('.tile').length + ' ' + $('.hits').textContent"), '0 Call Mika')
+    await page.run("type($('#search'), ''); await wait(200); await setting('Tiles'); $('#settings').close(); await wait(100)")
+    assert.equal(await page.run("return document.querySelectorAll('.tile').length"), 0)
+
+    await new Promise(resolve => limited.listen(0, resolve))
+    const own = await makeCode(PAIRING, `http://localhost:${limited.address().port}`, newVaultKey())
+    await page.run(`await setting('Sync'); type($('#question input'), ${JSON.stringify(own)}); button('Connect').click(); await until(() => $('#sync-state').textContent === 'Daily limit')`)
+    assert.match(await page.run("return $('#snackbar').textContent"), /used up its free requests for today/)
+    await page.picture('daily-limit')
+    assert.deepEqual(c.problems, [])
+  } finally {
+    limited.close()
+    await c.close()
+  }
+  console.log('tiles: two columns, pinned notes wide, moved sideways. The daily limit is told')
+}
+
+if (process.argv.includes('tiles')) {
+  await checkTiles()
+  await server.dispose()
+  rmSync(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 })
+  process.exit()
+}
 const [a, b] = await Promise.all([openBrowser('a'), openBrowser('b')])
 let failed = true
 try {
@@ -210,6 +277,7 @@ try {
   await pageA.run(importNotes + 'type($("#search"), "")')
   assert.equal(await pageA.run(`await setting('Sync');
     type($('#question input'), 'TN1.wrong'); button('Connect').click(); await wait(200); const text = $('#question .error').textContent; button('Cancel').click(); return text`), 'This code is not complete.')
+  await checkTiles()
   await checkSetup(pageB)
   await pageA.run(connect)
   await pageB.run(importNotes + connect)

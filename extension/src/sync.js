@@ -5,6 +5,7 @@ import { ask, h, labelled, showBox, showMessage } from './dom.js'
 import { showTime } from './time.js'
 import { getMeta, setMeta, tellBackground } from './storage.js'
 
+const USED_UP = 'The server has used up its free requests for today. Changes wait here, and it goes on after midnight UTC.'
 const GUIDE = 'https://github.com/t0ma5/Notes#your-own-server'
 
 let link
@@ -15,7 +16,7 @@ let redraw = null
 
 async function read() {
   [link, status] = [await getMeta('link'), await getMeta('status')]
-  onState(!link ? '' : { offline: 'Offline', refused: 'Not synced', unreadable: 'Not synced', tooLong: 'Not synced', shareRefused: 'Not synced' }[status?.problem] ?? '', Boolean(link))
+  onState(!link ? '' : { offline: 'Offline', usedUp: 'Daily limit', refused: 'Not synced', unreadable: 'Not synced', tooLong: 'Not synced', shareRefused: 'Not synced' }[status?.problem] ?? '', Boolean(link))
   redraw?.()
 }
 
@@ -44,6 +45,7 @@ function describe() {
   const last = time ? ` Last synced ${time}.` : ''
   switch (status?.problem) {
     case 'offline': return `The server can’t be reached. Changes wait here.${last}`
+    case 'usedUp': return `${USED_UP}${last}`
     case 'refused': return `The server refused this code.${last}`
     case 'unreadable': return 'Some notes on the server can’t be read with this code.'
     case 'tooLong': return 'A note is too long to sync (about 1 MB is the most). Everything else is synced.'
@@ -178,6 +180,7 @@ function connecting() {
 // What is missing when a server isn't ready, see shared/check.js
 const MISSING = {
   offline: 'The server can’t be reached. A new address can take a few minutes.',
+  usedUp: 'This server has used up its free requests for today. Try again after midnight UTC.',
   'no admin': 'The server has no admin yet. Add the line above as its secret ADMINS.',
   unknown: 'The server has another line in its secret ADMINS. If it already works on another device, use the pairing code from there. If not, paste the line above.',
   other: 'There is no Notes server at this address, or an old one.'
@@ -353,14 +356,14 @@ export async function syncNow(engine) {
   const asked = await tellBackground('sync').catch(() => false)
   await engine.load()
   await read()
-  return status?.problem === 'refused' ? 'refused' : !asked || status?.problem === 'offline' ? 'offline' : null
+  return ['refused', 'usedUp'].includes(status?.problem) ? status.problem : !asked || status?.problem === 'offline' ? 'offline' : null
 }
 
 // The button in the top bar. Resolves to what to tell about it.
 export async function syncPressed(engine) {
   const problem = await syncNow(engine)
   return problem === 'offline' ? 'The server can’t be reached. Changes wait here.'
-    : problem === 'refused' ? 'The server refused this code.' : status?.problem ? describe() : 'Synced'
+    : problem === 'usedUp' ? USED_UP : problem === 'refused' ? 'The server refused this code.' : status?.problem ? describe() : 'Synced'
 }
 
 // People who may sync on this server. Only the admin sees this.

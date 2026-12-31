@@ -17,6 +17,9 @@ const page = document.getElementById('settings')
 let update = null
 export const refreshSettings = () => update?.()
 
+// Each browser has its own choice
+export const hasTiles = () => localStorage.getItem('tiles') === 'yes'
+
 const group = name => h('h2', { className: 'caps' }, name)
 const label = (name, note) => h('span', { className: 'setting-text' }, h('span', { className: 'setting-name' }, name), h('span', { className: 'setting-note' }, note))
 
@@ -96,7 +99,7 @@ function updates() {
 }
 
 // openSync: also in the toolbar window, where a new connection needs a tab
-export async function showSettings({ engine, isLinked, openSync, chooseBackup }) {
+export async function showSettings({ engine, isLinked, openSync, onTiles, chooseBackup }) {
   const [backupOn, opens] = await Promise.all([isBackupOn(), getMeta('opens')])
   const sync = press('Sync', '', openSync)
   const people = press('People', 'Who else may sync on your server', () => showPeople(engine))
@@ -133,6 +136,10 @@ export async function showSettings({ engine, isLinked, openSync, chooseBackup })
           await setMeta('opens', value)
           tellBackground('opens')
         }),
+      toggle('Tiles', 'Two columns, with the first lines of each note. Pinned notes keep the whole width.', hasTiles(), on => {
+        localStorage.setItem('tiles', on ? 'yes' : 'no')
+        onTiles()
+      }),
       group('Backup'),
       toggle('Weekly backup', 'Once a week in your downloads, in “Notes”. The last 8 are kept.', backupOn, async on => {
         await setBackupOn(on)

@@ -1,5 +1,5 @@
 // The only part that talks to the server. The windows send it messages; it starts, syncs, and stops again by itself.
-import { checkServer } from '../shared/check.js'
+import { checkServer, isUsedUp } from '../shared/check.js'
 import { deriveKeys, fromBase64Url, PAIRING, readCode } from '../shared/crypto.js'
 import { syncWithImages } from '../shared/images.js'
 import { isOld, retryWait, WAIT_AFTER_CHANGE } from '../shared/timing.js'
@@ -19,6 +19,7 @@ const IMAGE_TIMEOUT = 120_000
 const WAIT_FOR_IMAGES = 10_000
 
 class Refused extends Error {}
+class UsedUp extends Error {}
 
 const notes = openNotes(() => {}, { isBackground: true })
 
@@ -47,6 +48,9 @@ async function open(link) {
       throw new Refused()
     }
     if (!response.ok) {
+      if (isUsedUp(response.status, await response.text())) {
+        throw new UsedUp()
+      }
       throw new Error(`Status ${response.status}`)
     }
     return response.json()
@@ -133,7 +137,7 @@ async function syncOnce() {
     await setMeta('status', { time: now, tried: now, problem, admin: result.admin })
   } catch (error) {
     const last = await getMeta('status')
-    await setMeta('status', { ...last, time: last?.time ?? null, tried: Date.now(), problem: error instanceof Refused ? 'refused' : 'offline' })
+    await setMeta('status', { ...last, time: last?.time ?? null, tried: Date.now(), problem: error instanceof Refused ? 'refused' : error instanceof UsedUp ? 'usedUp' : 'offline' })
     const engine = await notes
     isRetryNeeded = !(error instanceof Refused) && await hasUnsent(engine)
   }

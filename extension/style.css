@@ -167,9 +167,23 @@ mark { background: none; color: var(--text); font-weight: 500; }
 .offered button:hover, .offered button:focus-visible { color: var(--text); }
 .offered span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+/* Two columns. All tiles are equally high, and their text is cut between two lines: everything in them is 20 high. */
+#list.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tiles > * { grid-column: 1 / -1; }
+.tiles > .tile { display: flex; flex-direction: column; grid-column: auto; height: 142px; padding: 10px 14px 11px 0; border-inline-end: 1px solid var(--line); line-height: 20px; }
+.tiles > .tile.right { padding-inline: 14px 0; border-inline-end: 0; }
+.tile h2 { gap: 10px; flex: none; }
+.tile input.pick { align-self: flex-start; margin-top: 2px; }
+.tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.first-lines { flex: 1; min-height: 0; overflow: hidden; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+.small-image { display: block; flex: 1; width: 100%; min-height: 0; margin: 4px 0; object-fit: cover; }
+.tile .note-info { flex: none; overflow: hidden; text-overflow: ellipsis; }
+
 .dragging { opacity: .4; }
 .drop-before { box-shadow: 0 -1px 0 var(--text); }
 .drop-after { box-shadow: 0 1px 0 var(--text); }
+.tile.drop-before { box-shadow: -1px 0 0 var(--text); }
+.tile.drop-after { box-shadow: 1px 0 0 var(--text); }
 
 /* A note, over the whole window */
 

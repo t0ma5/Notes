@@ -430,4 +430,16 @@ export function linesWith(lines, words) {
 }
 
 // Not the # of a tag
+// What a tile shows of a note below its name: the first lines, without marks. A note without a title is called after its
+// first line, so that one is left out. rows: { text, done, count }
+export function firstLines(type, title, body, rows) {
+  const lines = type === 'text'
+    ? body.trim().slice(0, 2000).split('\n').slice(title ? 0 : 1).map(line => line.trim()).filter(line => !ONLY_MARKS.test(line)).map(plainLine)
+    : rows.slice(title ? 0 : 1).filter(row => type === 'counter' || !row.done).map(row => type === 'counter' ? `${row.text} ${row.count}` : row.text)
+  return lines.filter(Boolean).slice(0, FIRST_LINES).map(line => line.slice(0, MAX_CHARS).replace(/[\ud800-\udbff]$/, ''))
+}
+
+const FIRST_LINES = 6
+const plainLine = line => line.replace(LINE_START, '').replace(/\[\[([^[\]]+)\]\]/g, '$1').replace(/\[([^[\]]+)\]\([^()\s]*\)/g, '$1').replace(/\*\*|~~|`/g, '')
+
 const LINE_START = /^\s*(?:[#>\-*+]+\s+)*(?:\[[ xX]\]\s+)?/

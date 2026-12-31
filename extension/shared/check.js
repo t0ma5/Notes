@@ -3,10 +3,15 @@ import { deriveKeys } from './crypto.js'
 
 const TIMEOUT = 20_000
 
+// Cloudflare answers so itself, in place of the server, once the requests of the day are used up (free plan). It counts
+// again from midnight UTC. The firewall gives other numbers, also with status 429.
+export const isUsedUp = (status, text) => status >= 400 && /\b1027\b/.test(text)
+
 // Resolves to 'ok', 'no admin' (it has no secret ADMINS, or one that can't be read), 'unknown' (somebody else is the
-// admin), 'offline', or 'other' (something else than our server answers there)
+// admin), 'offline', 'usedUp' (no more requests today), or 'other' (something else than our server answers there)
 export async function checkServer(server, vaultKey, get = fetch) {
   const { token, vault } = await deriveKeys(vaultKey)
+  let usedUp = false
   const ask = async headers => {
     let status = 0
     let body = null
@@ -21,7 +26,9 @@ export async function checkServer(server, vaultKey, get = fetch) {
         signal: AbortSignal.timeout(TIMEOUT)
       })
       status = response.status
-      body = await response.json()
+      const text = await response.text()
+      usedUp ||= isUsedUp(status, text)
+      body = JSON.parse(text)
     } catch {
       // No answer, or one that isn't JSON
     }
@@ -36,6 +43,9 @@ export async function checkServer(server, vaultKey, get = fetch) {
     }
   }
   const { status, body } = answer
+  if (usedUp) {
+    return 'usedUp'
+  }
   if (['no admin', 'unknown'].includes(body?.error)) {
     return body.error
   }

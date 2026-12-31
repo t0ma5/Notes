@@ -224,7 +224,8 @@ export function makeSortable(container, { handle, onMove }) {
       return null
     }
     const box = target.getBoundingClientRect()
-    return { target, after: event.clientY > box.top + box.height / 2 }
+    // Tiles are beside each other
+    return { target, after: target.classList.contains('tile') ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2 }
   }
 
   container.addEventListener('pointerdown', event => {

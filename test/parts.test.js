@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { checkServer } from '../extension/shared/check.js'
+import { checkServer, isUsedUp } from '../extension/shared/check.js'
 import { adminSecret, decryptRecord, deriveKeys, encryptRecord, makeCode, newVaultKey, PAIRING, readAddress, readCode, SHARING, toHex } from '../extension/shared/crypto.js'
-import { checkRecord, Clock, doneLike, hasWords, linesWith, marksIn, mergeText, newId, orderBetween, renameTagIn, rowsIn, searchWords, tagsIn } from '../extension/shared/records.js'
+import { checkRecord, Clock, doneLike, firstLines, hasWords, linesWith, marksIn, mergeText, newId, orderBetween, renameTagIn, rowsIn, searchWords, tagsIn } from '../extension/shared/records.js'
 import { makeServer } from './helpers.js'
 
 test('a record opens only with its key and its id, and not when changed', async () => {
@@ -54,7 +54,7 @@ test('fixed values', async () => {
   if (!existsSync(file)) {
     writeFileSync(file, JSON.stringify(actual, null, 2) + '\n')
   }
-  const { tags, renamedTags, rows, noteRows, search, lines, doneLike, files, newer, addresses, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
+  const { tags, renamedTags, rows, noteRows, search, lines, firstLines: tiles, usedUp, doneLike, files, newer, addresses, records, ...expected } = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(actual, expected)
 })
 
@@ -104,7 +104,8 @@ test('what a new server still needs is told', async () => {
   assert.equal(await check(vaultKey, async (url, { headers }) => { seen.push(headers); return new Response('{"people":true}') }), 'other')
   assert.deepEqual(seen, [{}])
   assert.equal(await check(vaultKey, async () => { throw new TypeError('Failed to fetch') }), 'offline')
-  assert.equal(await check(vaultKey, async () => new Response('error code: 1027', { status: 429 })), 'offline')
+  assert.equal(await check(vaultKey, async () => new Response('error code: 1027', { status: 429 })), 'usedUp')
+  assert.equal(await check(vaultKey, async () => new Response('error code: 1015', { status: 429 })), 'offline')
   assert.equal(await check(vaultKey, async () => new Response('<h1>Hello</h1>')), 'other')
   assert.equal(await check(vaultKey, async () => new Response('{"people":false}')), 'other')
   assert.equal(await check(vaultKey, async () => new Response('There is nothing here yet', { status: 404 })), 'other')
@@ -142,6 +143,12 @@ test('searching: words in any order, without accents', () => {
   for (const [texts, typed, isFound, marks] of vectors.search) {
     assert.equal(hasWords(texts, searchWords(typed)), isFound, typed)
     assert.deepEqual(marksIn(texts[0], searchWords(typed)), marks, typed)
+  }
+  for (const [type, title, body, rows, shown] of vectors.firstLines) {
+    assert.deepEqual(firstLines(type, title, body, rows.map(([text, done, count]) => ({ text, done, count }))), shown, title)
+  }
+  for (const [status, text, expected] of vectors.usedUp) {
+    assert.equal(isUsedUp(status, text), expected, text)
   }
   for (const [lines, typed, shown] of vectors.lines) {
     assert.deepEqual(linesWith(lines, searchWords(typed)), shown, typed)
