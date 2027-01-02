@@ -167,7 +167,7 @@ On GitHub, `tools/cross-check.mjs` syncs the Android code with the extension's c
 ## Extras
 
 - **Three kinds of notes:** texts with Markdown, checklists and counters. A list pasted into a checklist becomes one row for
-  each line. Tasks in a text, written `- [ ] Milk`, can be ticked in View.
+  each line. Tasks in a text, written `- [ ] Milk`, can be ticked in View. Empty lines show there as you typed them.
 - **Images:** paste a screenshot into a note in the browser (Ctrl+V), drop a file, or choose Add image in the menu. Without
   an open note it makes a new one. In Android: note menu → Add image or Paste image, or share it from another app. Large
   ones are made smaller first (2000 pixels, about 1.5 MB at most), so this is not a place for original photos. They show
