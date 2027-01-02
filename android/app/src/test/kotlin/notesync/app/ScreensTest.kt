@@ -183,6 +183,18 @@ class ScreensTest {
     }
 
     @Test
+    fun `empty lines are as high as they were typed`() {
+        val id = rule.runOnIdle { notes.addNote(TEXT, null) }
+        notes.update(id, "title" to "Lines", "body" to "First\n\nOne empty line above\n\n\n\nThree above\nDirectly below\n- A row\n\n## Heading\n\nBelow the heading")
+        rule.onNodeWithText("Lines").performClick()
+        fun topOf(text: String) = rule.onNodeWithText(text, substring = true).fetchSemanticsNode().boundsInRoot
+        val line = topOf("First").height
+        assertEquals(line, topOf("One empty").top - topOf("First").bottom, 2f)
+        assertEquals(line * 3, topOf("Three above").top - topOf("One empty").bottom, 2f)
+        picture("empty-lines")
+    }
+
+    @Test
     fun `a new note left empty is not kept`() {
         rule.onNodeWithText("New checklist").performClick()
         rule.onNodeWithContentDescription("Back").performClick()

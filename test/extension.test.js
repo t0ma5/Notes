@@ -277,6 +277,16 @@ test('connecting to another server sends everything there', async () => {
   assert.deepEqual(contents(other), contents(device))
 })
 
+test('empty lines in a text stay as they were typed', () => {
+  const shown = text => parseMarkdown(text).map(([tag, { class: name }]) => name ?? tag).join(' ')
+  assert.equal(shown('a\n\nb'), 'p space p')
+  assert.equal(shown('a\n\n \n\nb'), 'p space space space p')
+  // Not at the start and the end, and one below a heading is none
+  assert.equal(shown('\n\na\n- b\n\n'), 'p ul')
+  assert.equal(shown('# a\n\nb\n\n# c\n\n\nd'), 'h1 p space h1 space p')
+  assert.equal(shown(`a${'\n'.repeat(500)}b`).split(' ').length, 22)
+})
+
 test('deleting takes the rows along, and nothing deleted can be changed again', async () => {
   const device = makeDevice(await makeServer())
   const [note, other] = [await device.create('note', { title: 'a' }), await device.create('note', { title: 'b' })]

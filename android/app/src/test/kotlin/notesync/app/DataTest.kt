@@ -605,6 +605,16 @@ class DataTest {
     }
 
     @Test
+    fun `empty lines in a text stay as they were typed`() {
+        fun shown(text: String) = parseMarkdown(text).joinToString(" ") { if (it is Block.Space) "${it.lines}" else it::class.simpleName!! }
+        assertEquals("Paragraph 1 Paragraph", shown("a\n\nb"))
+        assertEquals("Paragraph 3 Paragraph", shown("a\n\n \n\nb"))
+        assertEquals("Paragraph Items", shown("\n\na\n- b\n\n"))
+        assertEquals("Heading Paragraph 1 Heading 1 Paragraph", shown("# a\n\nb\n\n# c\n\n\nd"))
+        assertEquals("Paragraph 20 Paragraph", shown("a" + "\n".repeat(500) + "b"))
+    }
+
+    @Test
     fun markdown() {
         fun one(text: String) = parseMarkdown(text).first()
         fun text(text: String) = Inline.Text(text)

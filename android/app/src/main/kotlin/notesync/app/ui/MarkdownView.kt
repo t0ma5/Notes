@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import notesync.app.data.Block
 import notesync.app.data.Inline
@@ -63,10 +66,12 @@ fun MarkdownView(
     Blocks(blocks, style, MaterialTheme.colorScheme.onSurface, onTask, modifier)
 }
 
+private val Gap = 10.dp
+
 @Composable
 private fun Blocks(blocks: List<Block>, style: TextStyle, color: Color, onTask: ((Int, Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier, Arrangement.spacedBy(10.dp)) {
+    Column(modifier, Arrangement.spacedBy(Gap)) {
         for (block in blocks) {
             when (block) {
                 is Block.Paragraph -> Text(styled(block.content), color = color, style = style)
@@ -88,6 +93,8 @@ private fun Blocks(blocks: List<Block>, style: TextStyle, color: Color, onTask: 
                     Blocks(block.content, style, colors.onSurfaceVariant, onTask, Modifier.padding(start = 14.dp))
                 }
                 is Block.Items -> Items(block, style, color, onTask)
+                // Each as high as a line with text, without the gaps above and below that are there anyway
+                is Block.Space -> Spacer(Modifier.height((with(LocalDensity.current) { style.lineHeight.toDp() } * block.lines - Gap * 2).coerceAtLeast(0.dp)))
                 Block.Rule -> HorizontalDivider(color = colors.outlineVariant)
             }
         }

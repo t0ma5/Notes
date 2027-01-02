@@ -225,6 +225,8 @@ private fun linesOf(blocks: List<Block>, indent: String = ""): List<WidgetRow> =
         is Block.Code -> listOf(WidgetRow(block.text))
         is Block.Quote -> linesOf(block.content, "$indent  ")
         is Block.Rule -> listOf(WidgetRow("—"))
+        // The rows of a widget are apart already, and there is little room
+        is Block.Space -> emptyList()
         is Block.Items -> block.items.flatMapIndexed { i, item ->
             val mark = when (item.done) {
                 true -> "✓"

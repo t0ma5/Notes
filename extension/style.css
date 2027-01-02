@@ -241,7 +241,11 @@ body:has(> :is(#editor, #settings)[open]) { overflow: hidden; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote { margin: 0 0 .7em; }
+/* An empty line is as high as one with text, without the gap that is there anyway */
+.markdown .space { height: 1lh; }
+.markdown :not(.space, h1, h2, h3, h4, h5, h6) + .space { margin-top: -.7em; }
 .markdown :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .3em; font-size: 1em; font-weight: 600; line-height: 1.4; }
+.markdown .space + :is(h1, h2, h3, h4, h5, h6) { margin-top: .3em; }
 .content .markdown h1 { font-size: 1.25em; }
 .content .markdown h2 { font-size: 1.12em; }
 .markdown strong { font-weight: 600; }

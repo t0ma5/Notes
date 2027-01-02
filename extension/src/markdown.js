@@ -81,16 +81,31 @@ function readList(lines, start, first) {
   return [list, i]
 }
 
+// More of them show as this many
+const MAX_EMPTY = 20
+
 export function parseMarkdown(text, first = 0) {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   const blocks = []
   let i = 0
+  let empty = 0
   while (i < lines.length) {
     const line = lines[i]
-    const heading = HEADING.exec(line)
     if (!line.trim()) {
       i++
-    } else if (FENCE.test(line)) {
+      empty++
+      continue
+    }
+    // Empty lines between two blocks stay as they were typed. One below a heading is only how Markdown is written.
+    if (blocks.length > 0) {
+      const count = /^h\d/.test(blocks.at(-1)[0]) ? empty - 1 : empty
+      for (let j = 0; j < Math.min(count, MAX_EMPTY); j++) {
+        blocks.push(['div', { class: 'space' }])
+      }
+    }
+    empty = 0
+    const heading = HEADING.exec(line)
+    if (FENCE.test(line)) {
       const code = []
       for (i++; i < lines.length && !FENCE.test(lines[i]); i++) {
         code.push(lines[i])

@@ -18,6 +18,8 @@ sealed interface Block {
     data class Code(val text: String) : Block
     data class Quote(val content: List<Block>) : Block
     data object Rule : Block
+    // Empty lines between two others
+    data class Space(val lines: Int) : Block
     data class Items(val start: Int?, val items: List<Item>) : Block
 }
 
@@ -130,15 +132,29 @@ private val TASK_LINE = Regex("""^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+\[)[ xX](
 fun setTask(text: String, line: Int, done: Boolean): String =
     text.lines().mapIndexed { i, it -> if (i == line) TASK_LINE.replace(it) { found -> found.groupValues[1] + if (done) "x" else " " } else it }.joinToString("\n")
 
+// More of them show as this many
+private const val MAX_EMPTY = 20
+
 fun parseMarkdown(text: String, first: Int = 0): List<Block> {
     val lines = text.lines()
     val blocks = mutableListOf<Block>()
     var i = 0
+    var empty = 0
     while (i < lines.size) {
         val line = lines[i]
+        if (line.isBlank()) {
+            i++
+            empty++
+            continue
+        }
+        // Empty lines between two blocks stay as they were typed. One below a heading is only how Markdown is written.
+        val spaces = if (blocks.lastOrNull() is Block.Heading) empty - 1 else empty
+        if (blocks.isNotEmpty() && spaces > 0) {
+            blocks += Block.Space(spaces.coerceAtMost(MAX_EMPTY))
+        }
+        empty = 0
         val heading = HEADING.find(line)
         when {
-            line.isBlank() -> i++
             line in FENCE -> {
                 val code = lines.drop(i + 1).takeWhile { it !in FENCE }
                 i += code.size + 2
